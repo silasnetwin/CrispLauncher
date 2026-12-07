@@ -3,6 +3,10 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CrispLauncher.Models;
 
 namespace CrispLauncher.Services;
@@ -11,26 +15,10 @@ public static class CrispSuiteService
 {
     public static readonly List<CrispAppInfo> Catalog =
     [
-        new() {
-            Name="CrispShot", GitHubRepo="silasnetwin/CrispShot", Hotkey="Ctrl+Shift+S", AccentColor="#7C5CFF",
-            Description="Ultra-schnelles Screenshot-, Annotation- & OCR-Tool für Windows 11.",
-            Tags=["Screenshots","OCR","Annotation","Tray"]
-        },
-        new() {
-            Name="CrispDock", GitHubRepo="silasnetwin/CrispDock", Hotkey="Ctrl+Shift+D", AccentColor="#00C896",
-            Description="Schwebendes Drag-&-Drop-Shelf für Dateien, Bilder, Links und ZIPs.",
-            Tags=["Shelf","Drag & Drop","Produktivität"]
-        },
-        new() {
-            Name="CrispRun", GitHubRepo="silasnetwin/CrispRun", Hotkey="Ctrl+Space", AccentColor="#4CC9F0",
-            Description="Blitzschneller Launcher, Rechner & Converter - Spotlight für Windows.",
-            Tags=["Launcher","Rechner","Converter","Commands"]
-        },
-        new() {
-            Name="CrispLauncher", GitHubRepo="silasnetwin/CrispLauncher", Hotkey="", AccentColor="#00E5FF",
-            Description="Die CrispSuite Kommandozentrale: Apps, Updates, Marketplace & Plugins.",
-            Tags=["Hub","Marketplace","Plugins","Updates"]
-        },
+        new() { Name="CrispShot", GitHubRepo="silasnetwin/CrispShot", Hotkey="Ctrl+Shift+S", AccentColor="#00E5FF", Description="Schnelle Screenshots, Annotationen und OCR für Windows 11.", Tags=["Screenshots","OCR","Annotation"] },
+        new() { Name="CrispDock", GitHubRepo="silasnetwin/CrispDock", Hotkey="Ctrl+Shift+D", AccentColor="#8B5CF6", Description="Schwebendes Drag-&-Drop-Shelf für Dateien, Bilder, Links und ZIPs.", Tags=["Shelf","Drag & Drop"] },
+        new() { Name="CrispRun", GitHubRepo="silasnetwin/CrispRun", Hotkey="Ctrl+Space", AccentColor="#10B981", Description="Blitzschneller Launcher, Rechner und Converter für Windows.", Tags=["Launcher","Rechner"] },
+        new() { Name="CrispLauncher", GitHubRepo="silasnetwin/CrispLauncher", Hotkey="", AccentColor="#38BDF8", Description="CrispSuite Kommandozentrale: Apps, Updates, Marketplace und Plugins.", Tags=["Hub","Marketplace"] },
     ];
 
     public static List<CrispAppEntry> GetApps()
@@ -39,17 +27,50 @@ public static class CrispSuiteService
         foreach (var info in Catalog)
         {
             var path = FindInstalledPath(info.Name);
-            var running = IsRunning(info.Name);
+            var (running, ram) = GetProcessStats(info.Name);
             list.Add(new CrispAppEntry
             {
                 Info = info,
                 IsInstalled = !string.IsNullOrWhiteSpace(path),
                 InstalledPath = path,
                 InstalledVersion = path is not null ? TryGetVersion(path) : null,
-                IsRunning = running
+                IsRunning = running,
+                WorkingSetBytes = ram,
+                Icon = LoadIcon(path)
             });
         }
         return list;
+    }
+
+    public static async Task RefreshUpdateInfoAsync(IEnumerable<CrispAppEntry> apps, CancellationToken ct = default)
+    {
+        foreach (var app in apps)
+        {
+            try
+            {
+                var latest = await GetLatestVersionAsync(app.Info.GitHubRepo, ct);
+                if (string.IsNullOrWhiteSpace(latest)) continue;
+                app.LatestVersion = latest;
+                if (!string.IsNullOrWhiteSpace(app.InstalledVersion))
+                    app.UpdateAvailable = IsNewer(latest, app.InstalledVersion);
+                else
+                    app.UpdateAvailable = false;
+            }
+            catch { }
+        }
+    }
+
+    public static (bool running, long ram) GetProcessStats(string name)
+    {
+        try
+        {
+            var procs = Process.GetProcessesByName(name);
+            if (procs.Length == 0) return (false, 0);
+            long ram = procs.Sum(p => { try { return p.WorkingSet64; } catch { return 0; } });
+            foreach (var p in procs) p.Dispose();
+            return (true, ram);
+        }
+        catch { return (false, 0); }
     }
 
     public static string? FindInstalledPath(string name)
@@ -63,7 +84,6 @@ public static class CrispSuiteService
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), name, exe),
         };
         foreach (var c in candidates) if (File.Exists(c)) return c;
-        // start menu shortcut
         foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu) })
         {
             var lnk = Path.Combine(root, "Programs", name + ".lnk");
@@ -71,15 +91,9 @@ public static class CrispSuiteService
             {
                 var target = ResolveShortcutTarget(lnk);
                 if (!string.IsNullOrWhiteSpace(target) && File.Exists(target)) return target;
-                return lnk; // still counts
             }
         }
         return null;
-    }
-
-    public static bool IsRunning(string name)
-    {
-        try { return Process.GetProcessesByName(name).Any(); } catch { return false; }
     }
 
     public static void Launch(CrispAppEntry app)
@@ -111,27 +125,24 @@ public static class CrispSuiteService
         resp.EnsureSuccessStatusCode();
         var total = resp.Content.Headers.ContentLength ?? -1L;
         await using var input = await resp.Content.ReadAsStreamAsync(ct);
-        await using var output = new FileStream(newExe, FileMode.Create, FileAccess.Write, FileShare.None);
-        var buffer = new byte[81920];
-        long readTotal = 0; int read;
-        while ((read = await input.ReadAsync(buffer, ct)) > 0)
+        await using (var output = new FileStream(newExe, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            await output.WriteAsync(buffer.AsMemory(0, read), ct);
-            readTotal += read;
-            if (total > 0) progress?.Report((double)readTotal / total);
+            var buffer = new byte[81920];
+            long readTotal = 0; int read;
+            while ((read = await input.ReadAsync(buffer, ct)) > 0)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                readTotal += read;
+                if (total > 0) progress?.Report((double)readTotal / total);
+            }
         }
-        output.Close();
 
-        // If running, try to stop (except self)
         if (!info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase))
         {
             try { foreach (var p in Process.GetProcessesByName(info.Name)) { try { p.Kill(); p.WaitForExit(2000); } catch { } } } catch { }
         }
-
         if (File.Exists(targetExe)) File.Delete(targetExe);
         File.Move(newExe, targetExe);
-
-        // Start menu shortcut
         var shortcutPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs", info.Name + ".lnk");
         InstallService.CreateShortcut(shortcutPath, targetExe, targetDir, $"{info.Name} - CrispSuite");
         return targetExe;
@@ -158,6 +169,19 @@ public static class CrispSuiteService
         return null;
     }
 
+    public static async Task<string?> GetLatestVersionAsync(string repo, CancellationToken ct = default)
+    {
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", UpdateManager.CurrentVersion));
+        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        using var resp = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+        var tag = doc.RootElement.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
+        return NormalizeVersion(tag);
+    }
+
     public static void Uninstall(CrispAppEntry app)
     {
         if (app.Info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase))
@@ -173,6 +197,20 @@ public static class CrispSuiteService
         try { if (File.Exists(shortcut)) File.Delete(shortcut); } catch { }
     }
 
+    private static ImageSource? LoadIcon(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
+            if (icon is null) return null;
+            var src = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            src.Freeze();
+            return src;
+        }
+        catch { return null; }
+    }
+
     private static string? TryGetVersion(string path)
     {
         try
@@ -180,11 +218,25 @@ public static class CrispSuiteService
             var info = FileVersionInfo.GetVersionInfo(path);
             var v = info.ProductVersion ?? info.FileVersion;
             if (string.IsNullOrWhiteSpace(v)) return null;
-            // trim build metadata
             var clean = new string(v.TakeWhile(ch => char.IsDigit(ch) || ch == '.').ToArray()).Trim('.');
             return string.IsNullOrWhiteSpace(clean) ? v : clean;
         }
         catch { return null; }
+    }
+
+    private static bool IsNewer(string latest, string current)
+    {
+        if (Version.TryParse(NormalizeVersion(latest), out var l) && Version.TryParse(NormalizeVersion(current), out var c))
+            return new Version(l.Major, Math.Max(0, l.Minor), Math.Max(0, l.Build)) > new Version(c.Major, Math.Max(0, c.Minor), Math.Max(0, c.Build));
+        return false;
+    }
+
+    private static string NormalizeVersion(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        value = value.Trim();
+        if (value.StartsWith("v", StringComparison.OrdinalIgnoreCase)) value = value[1..];
+        return new string(value.TakeWhile(ch => char.IsDigit(ch) || ch == '.').ToArray()).Trim('.');
     }
 
     private static string? ResolveShortcutTarget(string lnkPath)

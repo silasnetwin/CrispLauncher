@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="CrispLauncher" Width="1500" Height="940" MinWidth="1180" MinHeight="720"
+        Title="CrispLauncher" Width="1520" Height="960" MinWidth="1220" MinHeight="760"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource TextPrimary}"
         WindowStartupLocation="CenterScreen" Loaded="Window_Loaded">
     <Window.Resources>
@@ -16,7 +16,6 @@
             <Setter Property="Padding" Value="14,12"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="FontSize" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -77,12 +76,9 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
@@ -92,6 +88,14 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="Keycap" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Bg3}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="7,3"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -100,17 +104,13 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
+        <!-- Sidebar -->
         <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" Padding="18,24">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top">
                     <StackPanel Orientation="Horizontal" Margin="6,0,0,22">
                         <Border Width="38" Height="38" CornerRadius="11" Margin="0,0,12,0">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#0F2740" Offset="0"/>
-                                    <GradientStop Color="#07131F" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Border.Background>
+                            <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#0F2740" Offset="0"/><GradientStop Color="#07131F" Offset="1"/></LinearGradientBrush></Border.Background>
                             <Border BorderBrush="#284B6A" BorderThickness="1" CornerRadius="11">
                                 <Grid Margin="6">
                                     <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -124,10 +124,9 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="CrispLauncher" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
-                            <TextBlock x:Name="VersionText" Text="v2.0.0" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock x:Name="VersionText" Text="v3.0.0" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
                         </StackPanel>
                     </StackPanel>
-
                     <Button x:Name="NavSuite" Style="{StaticResource NavBtn}" Click="NavSuite_Click"><TextBlock Text="Meine CrispSuite"/></Button>
                     <Button x:Name="NavMarketplace" Style="{StaticResource NavBtn}" Click="NavMarketplace_Click"><TextBlock Text="Crisp Marketplace"/></Button>
                     <Button x:Name="NavSubmit" Style="{StaticResource NavBtn}" Click="NavSubmit_Click"><TextBlock Text="Plugin einreichen"/></Button>
@@ -138,93 +137,100 @@
                     <StackPanel>
                         <TextBlock Text="Suite-Status" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                         <TextBlock x:Name="SuiteStatusText" Text="0 von 4 Crisp-Apps aktiv" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,10" TextWrapping="Wrap"/>
-                        <Button Style="{StaticResource ActionBtn}" Content="Alle Apps prüfen" Click="RefreshSuite_Click"/>
+                        <Button Style="{StaticResource ActionBtn}" Content="Status aktualisieren" Click="RefreshSuite_Click"/>
                     </StackPanel>
                 </Border>
             </DockPanel>
         </Border>
 
         <Grid Grid.Column="1" Margin="28,24,28,20">
+            <!-- SUITE VIEW -->
             <Grid x:Name="SuiteView">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-
                 <Grid Margin="0,0,0,18">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="Meine CrispSuite" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="Deine Crisp-Apps. Eine Kommandozentrale." FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"/>
+                        <TextBlock x:Name="HeroStatsText" Text="Deine Crisp-Apps. Eine Kommandozentrale." FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-                        <Button Style="{StaticResource ActionBtn}" Content="Nach Updates prüfen" Margin="0,0,10,0" Click="CheckAllUpdates_Click"/>
-                        <Button Style="{StaticResource PrimaryBtn}" Content="Marketplace öffnen" Click="NavMarketplace_Click"/>
+                        <Button Style="{StaticResource ActionBtn}" Content="Updates prüfen" Margin="0,0,10,0" Click="CheckAllUpdates_Click"/>
+                        <Button Style="{StaticResource PrimaryBtn}" Content="Marketplace" Click="NavMarketplace_Click"/>
                     </StackPanel>
                 </Grid>
 
-                <Border Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,0,0,20">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="Schnellzugriff" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                            <TextBlock Text="Starte deine Crisp-Apps direkt. Hotkeys funktionieren systemweit, sobald die jeweilige App läuft." FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,12"/>
-                            <WrapPanel x:Name="QuickActionsPanel"/>
+                <Border Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,18">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Left">
+                            <TextBlock Text="Suite-Überblick" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock x:Name="HeroDetailText" Text="Lade Status..." FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,5,0,0"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,0,0,0">
-                            <TextBlock Text="Hotkeys" FontSize="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right"/>
-                            <TextBlock Text="CrispShot  Ctrl+Shift+S" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" Margin="0,6,0,0"/>
-                            <TextBlock Text="CrispDock  Ctrl+Shift+D" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
-                            <TextBlock Text="CrispRun  Ctrl+Space" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Border Style="{StaticResource Keycap}"><TextBlock Text="Ctrl" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                            <TextBlock Text="+" Foreground="{DynamicResource TextMuted}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <Border Style="{StaticResource Keycap}"><TextBlock Text="Space" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                            <TextBlock Text="CrispRun" Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         </StackPanel>
-                    </Grid>
+                    </DockPanel>
                 </Border>
 
-                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="SuiteAppsList">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,14">
+                <ItemsControl Grid.Row="2" x:Name="SuiteAppsList">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,14,14" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
                                     <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="72"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Border Width="64" Height="64" CornerRadius="16" Background="{DynamicResource Bg3}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-                                            <TextBlock Text="◈" FontSize="26" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Border Width="48" Height="48" CornerRadius="12" Background="{DynamicResource Bg3}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
+                                            <Grid>
+                                                <Image Source="{Binding Icon}" Width="32" Height="32" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Grid>
                                         </Border>
-                                        <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Info.Name}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                                <Border Background="{DynamicResource AccentSoft}" CornerRadius="8" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
-                                                </Border>
-                                                <TextBlock Text="{Binding InstalledVersion}" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding Info.Description}" FontSize="13" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding HotkeyText}" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,8,0,0"/>
+                                        <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Info.Name}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                            <TextBlock Text="{Binding VersionText}" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Style="{StaticResource PrimaryBtn}" Content="Starten / Installieren" Tag="{Binding}" Click="AppPrimaryAction_Click" Margin="0,0,8,0"/>
-                                            <Button Style="{StaticResource ActionBtn}" Content="Ordner" Tag="{Binding}" Click="AppOpenFolder_Click" Margin="0,0,8,0"/>
-                                            <Button Style="{StaticResource ActionBtn}" Content="Deinstallieren" Tag="{Binding}" Click="AppUninstall_Click"/>
-                                        </StackPanel>
+                                        <Border Grid.Column="2" Background="{DynamicResource AccentSoft}" CornerRadius="8" Padding="10,5" VerticalAlignment="Top">
+                                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                        </Border>
                                     </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+
+                                    <StackPanel Grid.Row="1" Margin="0,16,0,16">
+                                        <TextBlock Text="{Binding Info.Description}" FontSize="13" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Border Style="{StaticResource Keycap}"><TextBlock Text="{Binding HotkeyText}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/></Border>
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal">
+                                        <Button Style="{StaticResource PrimaryBtn}" Content="{Binding PrimaryActionText}" Tag="{Binding}" Click="AppPrimaryAction_Click" Margin="0,0,8,0"/>
+                                        <Button Style="{StaticResource ActionBtn}" Content="Ordner" Tag="{Binding}" Click="AppOpenFolder_Click" Margin="0,0,8,0"/>
+                                        <Button Style="{StaticResource ActionBtn}" Content="Deinstallieren" Tag="{Binding}" Click="AppUninstall_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </Grid>
 
+            <!-- MARKETPLACE VIEW -->
             <Grid x:Name="MarketplaceView" Visibility="Collapsed">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <StackPanel Margin="0,0,0,16">
                     <TextBlock Text="Crisp Marketplace" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                     <TextBlock Text="Plugins, Workflows und Themes für dein CrispSuite-Ökosystem." FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"/>
@@ -251,21 +257,22 @@
                 </DockPanel>
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                     <ItemsControl x:Name="MarketplaceList">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12">
+                                <Border Margin="0,0,14,14" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="14" Padding="18">
                                     <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                         <StackPanel>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                                <Border Background="{DynamicResource Bg3}" CornerRadius="6" Padding="8,3" Margin="10,0,0,0"><TextBlock Text="{Binding TargetApp}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/></Border>
-                                                <Border Background="{DynamicResource AccentSoft}" CornerRadius="6" Padding="8,3" Margin="6,0,0,0"><TextBlock Text="{Binding Category}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/></Border>
+                                                <Border Background="{DynamicResource AccentSoft}" CornerRadius="6" Padding="8,3"><TextBlock Text="{Binding TargetApp}" FontSize="10" Foreground="{DynamicResource TextPrimary}"/></Border>
+                                                <Border Background="{DynamicResource Bg3}" CornerRadius="6" Padding="8,3" Margin="6,0,0,0"><TextBlock Text="{Binding Category}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/></Border>
                                             </StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,10,0,0"/>
                                             <TextBlock Text="{Binding Description}" FontSize="13" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,8,0,0"><Run Text="von "/><Run Text="{Binding Author}"/><Run Text="  •  v"/><Run Text="{Binding Version}"/><Run Text="  •  "/><Run Text="{Binding EntryType}"/></TextBlock>
+                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,10,0,0"><Run Text="von "/><Run Text="{Binding Author}"/><Run Text="  •  v"/><Run Text="{Binding Version}"/></TextBlock>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,0">
                                             <Button Style="{StaticResource PrimaryBtn}" Content="Installieren" Tag="{Binding}" Click="PluginInstall_Click" Margin="0,0,8,0"/>
                                             <Button Style="{StaticResource ActionBtn}" Content="Exportieren" Tag="{Binding}" Click="PluginExport_Click" Margin="0,0,8,0"/>
                                             <Button Style="{StaticResource ActionBtn}" Content="Entfernen" Tag="{Binding}" Click="PluginRemove_Click"/>
@@ -278,41 +285,112 @@
                 </ScrollViewer>
             </Grid>
 
+            <!-- SUBMIT VIEW -->
             <Grid x:Name="SubmitView" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <StackPanel Margin="0,0,0,16">
                     <TextBlock Text="Plugin einreichen" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
                     <TextBlock Text="Erstelle, teste und reiche dein eigenes CrispSuite-Plugin ein." FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"/>
                 </StackPanel>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20">
-                        <StackPanel>
-                            <WrapPanel>
-                                <StackPanel Width="320" Margin="0,0,16,12"><TextBlock Text="Plugin-Name" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubName" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}"/></StackPanel>
-                                <StackPanel Width="240" Margin="0,0,16,12"><TextBlock Text="Plugin-ID (z. B. crisprun-my-tool)" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubId" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}"/></StackPanel>
-                                <StackPanel Width="200" Margin="0,0,16,12"><TextBlock Text="Ziel-App" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><ComboBox x:Name="SubTarget" Height="38" SelectedIndex="0"><ComboBoxItem Content="CrispRun"/><ComboBoxItem Content="CrispShot"/><ComboBoxItem Content="CrispDock"/><ComboBoxItem Content="CrispLauncher"/></ComboBox></StackPanel>
-                                <StackPanel Width="200" Margin="0,0,16,12"><TextBlock Text="Kategorie" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubCategory" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Text="Produktivität"/></StackPanel>
-                            </WrapPanel>
-                            <WrapPanel>
-                                <StackPanel Width="320" Margin="0,0,16,12"><TextBlock Text="Autor / GitHub-Username" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubAuthor" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}"/></StackPanel>
-                                <StackPanel Width="240" Margin="0,0,16,12"><TextBlock Text="Version" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubVersion" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Text="1.0.0"/></StackPanel>
-                                <StackPanel Width="200" Margin="0,0,16,12"><TextBlock Text="Entry-Type" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><ComboBox x:Name="SubEntryType" Height="38" SelectedIndex="0"><ComboBoxItem Content="command"/><ComboBoxItem Content="workflow"/><ComboBoxItem Content="preset"/><ComboBoxItem Content="theme"/></ComboBox></StackPanel>
-                                <StackPanel Width="240" Margin="0,0,16,12"><TextBlock Text="Trigger / Prefix (optional)" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubTrigger" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}"/></StackPanel>
-                            </WrapPanel>
-                            <TextBlock Text="Kurzbeschreibung" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
-                            <TextBox x:Name="SubDescription" Height="70" Padding="10,8" TextWrapping="Wrap" AcceptsReturn="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Margin="0,0,0,12"/>
-                            <TextBlock Text="Script / JSON Payload" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
-                            <TextBox x:Name="SubPayload" Height="180" Padding="10,8" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Margin="0,0,0,12"/>
-                            <WrapPanel Margin="0,4,0,0">
-                                <Button Style="{StaticResource ActionBtn}" Content="Starter-Template laden" Click="LoadTemplate_Click" Margin="0,0,10,10"/>
-                                <Button Style="{StaticResource ActionBtn}" Content="JSON validieren" Click="ValidatePlugin_Click" Margin="0,0,10,10"/>
-                                <Button Style="{StaticResource PrimaryBtn}" Content="Lokal testen &amp; installieren" Click="InstallLocalPlugin_Click" Margin="0,0,10,10"/>
-                                <Button Style="{StaticResource ActionBtn}" Content="Als .crispplugin exportieren" Click="ExportPlugin_Click" Margin="0,0,10,10"/>
-                                <Button Style="{StaticResource ActionBtn}" Content="Auf GitHub einreichen" Click="SubmitToGitHub_Click" Margin="0,0,10,10"/>
-                            </WrapPanel>
-                            <TextBlock x:Name="SubmitStatus" Text="" Foreground="{DynamicResource TextMuted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="420"/></Grid.ColumnDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,16,0">
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20">
+                            <StackPanel>
+                                <WrapPanel>
+                                    <StackPanel Width="280" Margin="0,0,16,12"><TextBlock Text="Plugin-Name" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubName" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" TextChanged="SubmitFormChanged"/></StackPanel>
+                                    <StackPanel Width="240" Margin="0,0,16,12"><TextBlock Text="Plugin-ID" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubId" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" TextChanged="SubmitFormChanged"/></StackPanel>
+                                    <StackPanel Width="180" Margin="0,0,16,12"><TextBlock Text="Ziel-App" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><ComboBox x:Name="SubTarget" Height="38" SelectedIndex="0" SelectionChanged="SubmitFormChanged"><ComboBoxItem Content="CrispRun"/><ComboBoxItem Content="CrispShot"/><ComboBoxItem Content="CrispDock"/><ComboBoxItem Content="CrispLauncher"/></ComboBox></StackPanel>
+                                </WrapPanel>
+                                <WrapPanel>
+                                    <StackPanel Width="200" Margin="0,0,16,12"><TextBlock Text="Kategorie" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubCategory" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Text="Produktivität" TextChanged="SubmitFormChanged"/></StackPanel>
+                                    <StackPanel Width="200" Margin="0,0,16,12"><TextBlock Text="Autor" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubAuthor" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" TextChanged="SubmitFormChanged"/></StackPanel>
+                                    <StackPanel Width="120" Margin="0,0,16,12"><TextBlock Text="Version" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubVersion" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Text="1.0.0" TextChanged="SubmitFormChanged"/></StackPanel>
+                                    <StackPanel Width="160" Margin="0,0,16,12"><TextBlock Text="Entry-Type" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><ComboBox x:Name="SubEntryType" Height="38" SelectedIndex="0" SelectionChanged="SubmitFormChanged"><ComboBoxItem Content="command"/><ComboBoxItem Content="workflow"/><ComboBoxItem Content="preset"/><ComboBoxItem Content="theme"/></ComboBox></StackPanel>
+                                </WrapPanel>
+                                <TextBlock Text="Trigger / Prefix (optional)" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                                <TextBox x:Name="SubTrigger" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Margin="0,0,0,12" TextChanged="SubmitFormChanged"/>
+                                <TextBlock Text="Beschreibung" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                                <TextBox x:Name="SubDescription" Height="72" Padding="10,8" TextWrapping="Wrap" AcceptsReturn="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Margin="0,0,0,12" TextChanged="SubmitFormChanged"/>
+                                <TextBlock Text="Script / JSON Payload" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                                <TextBox x:Name="SubPayload" Height="220" Padding="10,8" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Margin="0,0,0,12" TextChanged="SubmitFormChanged"/>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource ActionBtn}" Content="Template laden" Click="LoadTemplate_Click" Margin="0,0,10,10"/>
+                                    <Button Style="{StaticResource PrimaryBtn}" Content="Lokal installieren" Click="InstallLocalPlugin_Click" Margin="0,0,10,10"/>
+                                    <Button Style="{StaticResource ActionBtn}" Content=".crispplugin exportieren" Click="ExportPlugin_Click" Margin="0,0,10,10"/>
+                                    <Button Style="{StaticResource ActionBtn}" Content="Auf GitHub einreichen" Click="SubmitToGitHub_Click" Margin="0,0,10,10"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="SubmitStatus" Text="" Foreground="{DynamicResource TextMuted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
+
+                    <Border Grid.Column="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="18">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="Live-Vorschau" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <Border Background="{DynamicResource Bg3}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,12,0,14">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Background="{DynamicResource AccentSoft}" CornerRadius="6" Padding="8,3"><TextBlock x:Name="PreviewTarget" Text="CrispRun" FontSize="10" Foreground="{DynamicResource TextPrimary}"/></Border>
+                                            <Border Background="{DynamicResource Surface}" CornerRadius="6" Padding="8,3" Margin="6,0,0,0"><TextBlock x:Name="PreviewCategory" Text="Produktivität" FontSize="10" Foreground="{DynamicResource TextSecondary}"/></Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="PreviewName" Text="Plugin-Name" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,10,0,0"/>
+                                        <TextBlock x:Name="PreviewDesc" Text="Beschreibung erscheint hier." FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                        <TextBlock x:Name="PreviewMeta" Text="von Autor • v1.0.0 • command" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,10,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="plugin.json" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBox x:Name="PreviewJson" Margin="0,8,0,0" MinHeight="320" Padding="10" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Background="{DynamicResource Bg3}" Foreground="{DynamicResource TextSecondary}" BorderBrush="{DynamicResource Border}"/>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Border>
+                </Grid>
+            </Grid>
+
+            <!-- SETTINGS VIEW -->
+            <Grid x:Name="SettingsView" Visibility="Collapsed">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,16">
+                    <TextBlock Text="Einstellungen" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Text="Design, Verhalten, Updates und Wartung." FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Erscheinungsbild" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Text="Sofortige Live-Umschaltung inkl. Titelleiste." FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,12"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <ToggleButton x:Name="ThemeDarkBtn" Style="{StaticResource Chip}" Content="Dunkel" Click="ThemeSegment_Click"/>
+                                    <ToggleButton x:Name="ThemeLightBtn" Style="{StaticResource Chip}" Content="Hell" Click="ThemeSegment_Click"/>
+                                    <ToggleButton x:Name="ThemeSystemBtn" Style="{StaticResource Chip}" Content="System" Click="ThemeSegment_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Verhalten" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10"/>
+                                <CheckBox x:Name="SetTrayClose" Content="Beim Schließen in den System-Tray minimieren" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                                <CheckBox x:Name="SetTrayLaunch" Content="Nach dem Starten einer App minimieren" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                                <CheckBox x:Name="SetStartMin" Content="Minimiert starten" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                                <CheckBox x:Name="SetAutoUpdate" Content="Automatisch nach Updates suchen" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                                <CheckBox x:Name="SetAutoStart" Content="Mit Windows starten (Autostart)" Foreground="{DynamicResource TextPrimary}" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="Wartung" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Text="Updates, Version und Deinstallation." FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,12"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource PrimaryBtn}" Content="Nach Updates suchen" Click="CheckUpdatesSettings_Click" Margin="0,0,10,0"/>
+                                    <Button Style="{StaticResource ActionBtn}" Content="CrispLauncher deinstallieren" Click="Uninstall_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </ScrollViewer>
             </Grid>
         </Grid>

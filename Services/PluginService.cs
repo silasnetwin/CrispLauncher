@@ -45,6 +45,7 @@ public static class PluginService
         plugin.IsEnabled = true;
         File.WriteAllText(manifestPath, JsonSerializer.Serialize(plugin, JsonOpts));
         SaveRegistryUpsert(plugin);
+        SaveActivePlugins();
     }
 
     public static void Uninstall(CrispPlugin plugin)
@@ -56,6 +57,7 @@ public static class PluginService
         SaveRegistry(installed);
         plugin.IsInstalled = false;
         plugin.IsEnabled = false;
+        SaveActivePlugins();
     }
 
     public static void SetEnabled(CrispPlugin plugin, bool enabled)
@@ -65,6 +67,24 @@ public static class PluginService
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "plugin.json"), JsonSerializer.Serialize(plugin, JsonOpts));
         SaveRegistryUpsert(plugin);
+        SaveActivePlugins();
+    }
+
+    public static void SaveActivePlugins()
+    {
+        var active = LoadRegistry().Where(p => p.IsEnabled).Select(p => new {
+            id = p.Id,
+            name = p.Name,
+            targetApp = p.TargetApp,
+            version = p.Version,
+            entryType = p.EntryType,
+            triggerPrefix = p.TriggerPrefix,
+            scriptOrPayload = p.ScriptOrPayload,
+            category = p.Category,
+            author = p.Author
+        }).ToList();
+        Directory.CreateDirectory(SuiteDir);
+        File.WriteAllText(Path.Combine(SuiteDir, "active-plugins.json"), JsonSerializer.Serialize(active, JsonOpts));
     }
 
     public static string ExportPlugin(CrispPlugin plugin, string outputDir)
@@ -151,3 +171,4 @@ public static class PluginService
         new CrispPlugin { Id="crisplauncher-midnight-oled", Name="Midnight OLED Theme Pack", TargetApp="CrispLauncher", Version="1.0.0", Author="silasnetwin", Category="Themes", Description="Tiefschwarzes OLED-Theme mit Neon-Akzenten für CrispLauncher.", EntryType="theme", TriggerPrefix="", ScriptOrPayload="{\"bg\":\"#000000\",\"surface\":\"#0A0A0A\",\"accent\":\"#00E5FF\",\"text\":\"#F5F5F5\"}" }
     };
 }
+
