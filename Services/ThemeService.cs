@@ -78,7 +78,7 @@ public static class ThemeService
         PrimaryBtn = C("#F8FAFC"),
         PrimaryBtnHover = C("#E2E8F0"),
         PrimaryBtnText = C("#090C12"),
-        SecondaryBtn = C("#1A2130"),
+        SecondaryBtn = C("#161C28"),
         SecondaryBtnBorder = C("#283246"),
         SecondaryBtnText = C("#CBD5E1")
     };
@@ -86,25 +86,25 @@ public static class ThemeService
     public static ThemePalette Light() => new()
     {
         Name = "Light", IsDark = false,
-        Bg = C("#F6F8FC"),
-        Bg2 = C("#FFFFFF"),
+        Bg = C("#EEF1F6"),
+        Bg2 = C("#F8FAFC"),
         Surface = C("#FFFFFF"),
-        SurfaceHover = C("#F3F6FB"),
-        Border = C("#D9E2EF"),
-        BorderHover = C("#B8C8DD"),
+        SurfaceHover = C("#F7F9FC"),
+        Border = C("#D5DCE6"),
+        BorderHover = C("#B8C4D6"),
         TopHighlight = C("#FFFFFF"),
         Text = C("#0F172A"),
         Text2 = C("#334155"),
         Muted = C("#64748B"),
-        Accent = C("#0891B2"),
-        AccentSoft = C("#1A0891B2"),
+        Accent = C("#007AFF"),
+        AccentSoft = C("#14007AFF"),
         Success = C("#059669"),
         Danger = C("#DC2626"),
-        PrimaryBtn = C("#0F172A"),
-        PrimaryBtnHover = C("#1E293B"),
-        PrimaryBtnText = C("#F8FAFC"),
-        SecondaryBtn = C("#EEF2F7"),
-        SecondaryBtnBorder = C("#D5DFEA"),
+        PrimaryBtn = C("#007AFF"),
+        PrimaryBtnHover = C("#1A86FF"),
+        PrimaryBtnText = C("#FFFFFF"),
+        SecondaryBtn = C("#F2F5F9"),
+        SecondaryBtnBorder = C("#D5DCE6"),
         SecondaryBtnText = C("#334155")
     };
 
