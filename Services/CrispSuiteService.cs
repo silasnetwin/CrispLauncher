@@ -169,6 +169,24 @@ public static class CrispSuiteService
         return null;
     }
 
+    public static async Task<string?> GetLatestReleaseNotesAsync(string repo, CancellationToken ct = default)
+    {
+        try
+        {
+            using var http = new HttpClient();
+            http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", UpdateManager.CurrentVersion));
+            http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            using var resp = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);
+            if (!resp.IsSuccessStatusCode) return null;
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            var body = doc.RootElement.TryGetProperty("body", out var b) ? b.GetString() : null;
+            if (string.IsNullOrWhiteSpace(body)) return null;
+            body = body.Replace("\r", "").Trim();
+            return body.Length > 1200 ? body[..1200] + "\n..." : body;
+        }
+        catch { return null; }
+    }
     public static async Task<string?> GetLatestVersionAsync(string repo, CancellationToken ct = default)
     {
         using var http = new HttpClient();
@@ -258,3 +276,4 @@ public static class CrispSuiteService
         catch { return null; }
     }
 }
+

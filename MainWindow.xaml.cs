@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private List<CrispAppEntry> _suiteApps = new();
     private List<CrispPlugin> _plugins = new();
     private string _marketplaceFilter = "All";
+    private CrispAppEntry? _detailApp;
 
     public MainWindow()
     {
@@ -87,6 +88,11 @@ public partial class MainWindow : Window
             SuiteAppsList.ItemsSource = null;
             SuiteAppsList.ItemsSource = _suiteApps;
             UpdateHero();
+            if (_detailApp is not null)
+            {
+                var refreshed = _suiteApps.FirstOrDefault(a => a.Info.Name == _detailApp.Info.Name);
+                if (refreshed is not null) { _detailApp = refreshed; await PopulateDetailAsync(refreshed, reloadNotes: false); }
+            }
         }
         catch { }
     }
@@ -99,13 +105,18 @@ public partial class MainWindow : Window
         var activePlugins = PluginService.LoadRegistry().Count(p => p.IsEnabled);
         var ramMb = totalRam / 1024 / 1024;
         SuiteStatusText.Text = $"{installed} von {_suiteApps.Count} Crisp-Apps installiert • {running} aktiv";
-        HeroStatsText.Text = $"{running} Apps aktiv · {ramMb} MB RAM gesamt · {activePlugins} aktive Plugins";
-        HeroDetailText.Text = $"{installed}/{_suiteApps.Count} installiert · Updates werden im Hintergrund geprüft";
+        HeroStatsText.Text = $"{installed} von {_suiteApps.Count} Apps installiert • {activePlugins} aktive Plugins";
+        HeroDetailText.Text = $"{running} Apps aktiv · {ramMb} MB RAM gesamt";
     }
 
     private async void AppPrimaryAction_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.Tag is not CrispAppEntry app) return;
+        await PrimaryActionForAppAsync(app, sender as System.Windows.Controls.Button);
+    }
+
+    private async Task PrimaryActionForAppAsync(CrispAppEntry app, System.Windows.Controls.Button? btn)
+    {
         try
         {
             if (app.IsInstalled && !app.UpdateAvailable)
@@ -116,7 +127,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                if (sender is System.Windows.Controls.Button b) { b.IsEnabled = false; b.Content = "Installiere..."; }
+                if (btn is not null) { btn.IsEnabled = false; btn.Content = "Installiere..."; }
                 await CrispSuiteService.InstallOrUpdateAsync(app.Info);
                 System.Windows.MessageBox.Show(this, $"{app.Info.Name} wurde installiert/aktualisiert.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
                 RefreshSuite();
@@ -137,10 +148,16 @@ public partial class MainWindow : Window
     private void AppUninstall_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.Tag is not CrispAppEntry app) return;
+        UninstallApp(app);
+    }
+
+    private void UninstallApp(CrispAppEntry app)
+    {
         if (app.Info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase)) { ShowView("settings"); return; }
         var confirm = System.Windows.MessageBox.Show(this, $"{app.Info.Name} wirklich deinstallieren?", "CrispLauncher", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
-        try { CrispSuiteService.Uninstall(app); RefreshSuite(); } catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        try { CrispSuiteService.Uninstall(app); RefreshSuite(); if (_detailApp?.Info.Name == app.Info.Name) { _detailApp = _suiteApps.FirstOrDefault(a => a.Info.Name == app.Info.Name) ?? _detailApp; if (_detailApp is not null) _ = PopulateDetailAsync(_detailApp, false); } }
+        catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private async void CheckAllUpdates_Click(object sender, RoutedEventArgs e) { await CheckForUpdatesAsync(silent: false); RefreshSuite(); }
@@ -153,11 +170,13 @@ public partial class MainWindow : Window
         MarketplaceView.Visibility = view == "market" ? Visibility.Visible : Visibility.Collapsed;
         SubmitView.Visibility = view == "submit" ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = view == "settings" ? Visibility.Visible : Visibility.Collapsed;
-        SetNavActive(NavSuite, view == "suite");
+        AppDetailView.Visibility = view == "detail" ? Visibility.Visible : Visibility.Collapsed;
+        SetNavActive(NavSuite, view == "suite" || view == "detail");
         SetNavActive(NavMarketplace, view == "market");
         SetNavActive(NavSubmit, view == "submit");
         SetNavActive(NavSettings, view == "settings");
         if (view == "settings") LoadSettingsView();
+        if (view == "market") LoadMarketplace();
     }
 
     private static void SetNavActive(System.Windows.Controls.Button btn, bool active)
@@ -170,6 +189,93 @@ public partial class MainWindow : Window
     private void NavMarketplace_Click(object sender, RoutedEventArgs e) { LoadMarketplace(); ShowView("market"); }
     private void NavSubmit_Click(object sender, RoutedEventArgs e) { ShowView("submit"); UpdateSubmitPreview(); }
     private void NavSettings_Click(object sender, RoutedEventArgs e) => ShowView("settings");
+    private void BackToSuite_Click(object sender, RoutedEventArgs e) { ShowView("suite"); }
+
+    // App detail
+    private async void AppInfo_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not CrispAppEntry app) return;
+        _detailApp = app;
+        ShowView("detail");
+        await PopulateDetailAsync(app, reloadNotes: true);
+    }
+
+    private async Task PopulateDetailAsync(CrispAppEntry app, bool reloadNotes)
+    {
+        _detailApp = app;
+        DetailIcon.Source = app.Icon;
+        DetailName.Text = app.Info.Name;
+        DetailStatus.Text = app.StatusText + (string.IsNullOrWhiteSpace(app.InstalledVersion) ? "" : $" · v{app.InstalledVersion}");
+        DetailTagline.Text = app.Info.Description;
+        DetailPrimaryBtn.Content = app.IsInstalled ? (app.UpdateAvailable ? $"Update v{app.LatestVersion}" : "Öffnen") : "Installieren";
+        DetailFeaturesList.ItemsSource = GetFeatures(app.Info.Name);
+
+        var active = PluginService.GetActivePluginsForApp(app.Info.Name);
+        var pluginsText = active.Count == 0 ? "Keine aktiven Marketplace-Plugins für diese App." : string.Join(", ", active.Select(p => $"{p.Name} (v{p.Version})"));
+        var installPath = string.IsNullOrWhiteSpace(app.InstalledPath) ? "(nicht installiert)" : app.InstalledPath;
+        var configPath = app.Info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispLauncher")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), app.Info.Name);
+        var hotkey = string.IsNullOrWhiteSpace(app.Info.Hotkey) ? "Kein globaler Hotkey" : app.Info.Hotkey;
+        DetailInfoText.Text =
+            $"Hotkey: {hotkey}\n" +
+            $"Installationspfad: {installPath}\n" +
+            $"Konfigurationspfad: {configPath}\n" +
+            $"Aktive Plugins: {pluginsText}\n" +
+            $"GitHub: https://github.com/{app.Info.GitHubRepo}";
+
+        if (reloadNotes)
+        {
+            DetailChangelogText.Text = "Lade Release Notes...";
+            var notes = await CrispSuiteService.GetLatestReleaseNotesAsync(app.Info.GitHubRepo);
+            DetailChangelogText.Text = string.IsNullOrWhiteSpace(notes) ? "Keine Release Notes verfügbar (Offline oder kein Release gefunden)." : notes;
+        }
+    }
+
+    private static List<FeatureCard> GetFeatures(string appName) => appName switch
+    {
+        "CrispShot" => new()
+        {
+            new("📸", "Blitzschnelle Screenshots", "Bereichs- & Vollbild-Screenshots per Ctrl+Shift+S – sofort bereit."),
+            new("✏️", "Live-Annotation-Editor", "Pfeile, Text, Blur, Rahmen und Highlights direkt im Editor."),
+            new("📋", "Clipboard & Export", "Automatischer Clipboard- und Ordner-Export für schnelle Workflows."),
+            new("🪟", "Native Win11-Integration", "Tray-Integration, Dark/Light und saubere Windows-11-Optik.")
+        },
+        "CrispDock" => new()
+        {
+            new("🧲", "Drag-&-Drop-Shelf", "Dateien, Ordner, Bilder & Links schwebend parken und wieder ziehen."),
+            new("🫨", "Shake-to-Open", "Dock per Maus-Shake öffnen – Empfindlichkeit einstellbar."),
+            new("⌨️", "Globaler Hotkey", "Ctrl+Shift+D blendet CrispDock sofort ein oder aus."),
+            new("✨", "Auto-Hide", "Verschwindet automatisch nach dem Drag-Out – bleibt unaufdringlich.")
+        },
+        "CrispRun" => new()
+        {
+            new("⚡", "Instant-Befehlszeile", "Ctrl+Space öffnet die Spotlight-Leiste in unter 20 ms."),
+            new("🧮", "Rechner & Converter", "Live-Taschenrechner, Einheiten- und Währungsumrechnung."),
+            new("🔎", "Web-Schnellsuche", "Shortcuts wie g, yt, gh und Systembefehle direkt ausführen."),
+            new("🧩", "Marketplace-Plugins", "Live-Anbindung an Crisp Marketplace Plugins & Commands.")
+        },
+        _ => new()
+        {
+            new("🧭", "CrispSuite-Zentrale", "Steuere alle CrispSuite-Apps von einem Hub aus."),
+            new("📊", "Live-Telemetrie", "RAM-, Prozess- und Versions-Status in Echtzeit."),
+            new("🛒", "Plugin Marketplace", "Installiere .crispplugin-Erweiterungen mit einem Klick."),
+            new("🛠️", "Plugin-Builder", "Erstelle, teste und reiche Plugins per GitHub-Flow ein.")
+        }
+    };
+
+    private async void DetailPrimary_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detailApp is null) return;
+        await PrimaryActionForAppAsync(_detailApp, sender as System.Windows.Controls.Button);
+    }
+    private void DetailOpenFolder_Click(object sender, RoutedEventArgs e) { if (_detailApp is not null) CrispSuiteService.OpenFolder(_detailApp); }
+    private void DetailGitHub_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detailApp is null) return;
+        Process.Start(new ProcessStartInfo { FileName = $"https://github.com/{_detailApp.Info.GitHubRepo}", UseShellExecute = true });
+    }
+    private void DetailUninstall_Click(object sender, RoutedEventArgs e) { if (_detailApp is not null) UninstallApp(_detailApp); }
 
     // Marketplace
     private void LoadMarketplace() { _plugins = PluginService.GetMarketplacePlugins(); ApplyMarketplaceFilter(); }
@@ -179,7 +285,10 @@ public partial class MainWindow : Window
         if (_marketplaceFilter != "All") q = q.Where(p => p.TargetApp.Equals(_marketplaceFilter, StringComparison.OrdinalIgnoreCase));
         var s = PluginSearchBox?.Text?.Trim();
         if (!string.IsNullOrWhiteSpace(s)) q = q.Where(p => (p.Name + " " + p.Description + " " + p.TargetApp + " " + p.Category).Contains(s, StringComparison.OrdinalIgnoreCase));
-        MarketplaceList.ItemsSource = q.ToList();
+        var list = q.OrderByDescending(p => p.IsInstalled).ThenBy(p => p.Name).ToList();
+        MarketplaceList.ItemsSource = list;
+        var installed = _plugins.Count(p => p.IsInstalled);
+        MarketplaceCountText.Text = $"{installed} von {_plugins.Count} Plugins installiert";
     }
 
     private void MarketplaceFilter_Click(object sender, RoutedEventArgs e)
@@ -199,7 +308,7 @@ public partial class MainWindow : Window
     private void PluginInstall_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.Tag is not CrispPlugin plugin) return;
-        try { PluginService.Install(plugin); LoadMarketplace(); System.Windows.MessageBox.Show(this, $"'{plugin.Name}' wurde installiert.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information); }
+        try { PluginService.Install(plugin); LoadMarketplace(); UpdateHero(); System.Windows.MessageBox.Show(this, $"'{plugin.Name}' wurde installiert.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information); }
         catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
     private void PluginExport_Click(object sender, RoutedEventArgs e)
@@ -211,13 +320,13 @@ public partial class MainWindow : Window
     private void PluginRemove_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.Tag is not CrispPlugin plugin) return;
-        try { PluginService.Uninstall(plugin); LoadMarketplace(); } catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        try { PluginService.Uninstall(plugin); LoadMarketplace(); UpdateHero(); } catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
     private void ImportPlugin_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Crisp Plugin importieren", Filter = "Crisp Plugin (*.crispplugin)|*.crispplugin|Alle Dateien (*.*)|*.*" };
         if (dlg.ShowDialog(this) != true) return;
-        try { var p = PluginService.ImportPlugin(dlg.FileName); LoadMarketplace(); System.Windows.MessageBox.Show(this, $"'{p.Name}' importiert.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information); }
+        try { var p = PluginService.ImportPlugin(dlg.FileName); LoadMarketplace(); UpdateHero(); System.Windows.MessageBox.Show(this, $"'{p.Name}' importiert.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information); }
         catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
@@ -231,6 +340,14 @@ public partial class MainWindow : Window
         TriggerPrefix = SubTrigger.Text.Trim(), Description = SubDescription.Text.Trim(), ScriptOrPayload = SubPayload.Text.Trim()
     };
 
+    private static string RepoForTarget(string target) => target switch
+    {
+        "CrispShot" => "silasnetwin/CrispShot",
+        "CrispDock" => "silasnetwin/CrispDock",
+        "CrispRun" => "silasnetwin/CrispRun",
+        _ => "silasnetwin/CrispLauncher"
+    };
+
     private void UpdateSubmitPreview()
     {
         if (PreviewName is null) return;
@@ -241,11 +358,23 @@ public partial class MainWindow : Window
         PreviewDesc.Text = string.IsNullOrWhiteSpace(p.Description) ? "Beschreibung erscheint hier." : p.Description;
         PreviewMeta.Text = $"von {(string.IsNullOrWhiteSpace(p.Author) ? "Autor" : p.Author)}  •  v{(string.IsNullOrWhiteSpace(p.Version) ? "1.0.0" : p.Version)}  •  {p.EntryType}";
         PreviewJson.Text = System.Text.Json.JsonSerializer.Serialize(p, new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        TargetRepoText.Text = $"Ziel-Repository: https://github.com/{RepoForTarget(p.TargetApp)}";
     }
 
     private void SubmitFormChanged(object sender, RoutedEventArgs e) => UpdateSubmitPreview();
     private void SubmitFormChanged(object sender, SelectionChangedEventArgs e) => UpdateSubmitPreview();
     private void SubmitFormChanged(object sender, TextChangedEventArgs e) => UpdateSubmitPreview();
+
+    private void ShowSubmitBanner(bool ok, string msg)
+    {
+        SubmitBanner.Visibility = Visibility.Visible;
+        SubmitBanner.Background = new SolidColorBrush(ok ? (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1A2ECC71") : (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#22FF5F6D"));
+        SubmitBanner.BorderBrush = new SolidColorBrush(ok ? (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2ECC71") : (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FF5F6D"));
+        SubmitBanner.BorderThickness = new Thickness(1);
+        SubmitBannerText.Foreground = new SolidColorBrush(ok ? (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2ECC71") : (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FF8A95"));
+        SubmitBannerText.Text = msg;
+        SubmitStatus.Text = msg;
+    }
 
     private void LoadTemplate_Click(object sender, RoutedEventArgs e)
     {
@@ -260,31 +389,38 @@ public partial class MainWindow : Window
         SubId.Text = id; SubName.Text = name; SubTrigger.Text = trigger; SubDescription.Text = desc; SubCategory.Text = cat; SubPayload.Text = payload;
         foreach (var item in SubEntryType.Items.OfType<ComboBoxItem>()) item.IsSelected = item.Content?.ToString() == entry;
         UpdateSubmitPreview();
-        SubmitStatus.Text = "Template geladen.";
+        ShowSubmitBanner(true, "Template geladen. Passe es an und teste es lokal.");
     }
 
     private void InstallLocalPlugin_Click(object sender, RoutedEventArgs e)
     {
-        try { var p = BuildPluginFromForm(); PluginService.Validate(p); PluginService.Install(p); LoadMarketplace(); SubmitStatus.Text = $"✓ '{p.Name}' lokal installiert."; }
-        catch (Exception ex) { SubmitStatus.Text = "✗ " + ex.Message; }
+        try { var p = BuildPluginFromForm(); PluginService.Validate(p); PluginService.Install(p); LoadMarketplace(); UpdateHero(); ShowSubmitBanner(true, $"✓ '{p.Name}' lokal installiert ({Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite", "plugins", p.Id)})."); }
+        catch (Exception ex) { ShowSubmitBanner(false, "✗ " + ex.Message); }
     }
     private void ExportPlugin_Click(object sender, RoutedEventArgs e)
     {
-        try { var p = BuildPluginFromForm(); PluginService.Validate(p); var path = PluginService.ExportPlugin(p, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); SubmitStatus.Text = $"✓ Exportiert: {path}"; }
-        catch (Exception ex) { SubmitStatus.Text = "✗ " + ex.Message; }
+        try { var p = BuildPluginFromForm(); PluginService.Validate(p); var path = PluginService.ExportPlugin(p, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); ShowSubmitBanner(true, $"✓ Exportiert: {path}"); }
+        catch (Exception ex) { ShowSubmitBanner(false, "✗ " + ex.Message); }
     }
     private void SubmitToGitHub_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             var p = BuildPluginFromForm(); PluginService.Validate(p);
-            var json = System.Text.Json.JsonSerializer.Serialize(p, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-            var title = Uri.EscapeDataString($"Plugin submission: {p.Name} ({p.TargetApp})");
-            var body = Uri.EscapeDataString($"## Plugin submission\n\n**Name:** {p.Name}\n**ID:** {p.Id}\n**Target:** {p.TargetApp}\n**Author:** {p.Author}\n**Version:** {p.Version}\n**Category:** {p.Category}\n\n### Description\n{p.Description}\n\n### plugin.json\n```json\n{json}\n```\n");
-            Process.Start(new ProcessStartInfo { FileName = $"https://github.com/silasnetwin/CrispLauncher/issues/new?title={title}&body={body}", UseShellExecute = true });
-            SubmitStatus.Text = "✓ GitHub-Issue wurde geöffnet.";
+            var json = System.Text.Json.JsonSerializer.Serialize(p, new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+            var repo = RepoForTarget(p.TargetApp);
+            var title = Uri.EscapeDataString($"[Plugin Submission] {p.Name} v{p.Version} ({p.TargetApp})");
+            var bodyText = $"## Plugin-Steckbrief\n" +
+                $"- **Name:** {p.Name}\n- **ID:** {p.Id}\n- **Ziel-App:** {p.TargetApp}\n- **Kategorie:** {p.Category}\n- **Version:** {p.Version}\n- **Autor:** {p.Author}\n- **Entry-Type:** {p.EntryType}\n- **Trigger/Prefix:** {(string.IsNullOrWhiteSpace(p.TriggerPrefix) ? "(keiner)" : p.TriggerPrefix)}\n\n" +
+                $"## Funktionsbeschreibung & Anwendungsfall\n{p.Description}\n\n" +
+                $"## Vollständiges plugin.json Manifest\n```json\n{json}\n```\n\n" +
+                $"## Prüf-Checkliste für Maintainer\n- [x] Manifest lokal validiert\n- [ ] Keine externen unsicheren Binaries\n- [ ] Kompatibel mit aktueller {p.TargetApp}-Version\n\n" +
+                $"---\n*Eingereicht über CrispLauncher Plugin Builder.*";
+            var url = $"https://github.com/{repo}/issues/new?title={title}&labels={Uri.EscapeDataString("plugin-submission,marketplace")}&body={Uri.EscapeDataString(bodyText)}";
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            ShowSubmitBanner(true, $"✓ GitHub-Issue wurde geöffnet: github.com/{repo}");
         }
-        catch (Exception ex) { SubmitStatus.Text = "✗ " + ex.Message; }
+        catch (Exception ex) { ShowSubmitBanner(false, "✗ " + ex.Message); }
     }
 
     // Settings
@@ -300,6 +436,7 @@ public partial class MainWindow : Window
         SetStartMin.IsChecked = _settings.StartMinimized;
         SetAutoUpdate.IsChecked = _settings.AutoCheckUpdates;
         SetAutoStart.IsChecked = _settings.AutoStart;
+        SuitePathsText.Text = $"Aktive Plugins: %AppData%\\CrispSuite\\active-plugins.json\nPlugin-Ordner: %AppData%\\CrispSuite\\plugins\\\nLauncher-Einstellungen: %AppData%\\CrispLauncher\\settings.json";
         _loadingSettings = false;
     }
 
@@ -327,6 +464,12 @@ public partial class MainWindow : Window
     }
 
     private async void CheckUpdatesSettings_Click(object sender, RoutedEventArgs e) => await CheckForUpdatesAsync(silent: false);
+    private void OpenPluginFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite", "plugins");
+        Directory.CreateDirectory(dir);
+        Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+    }
     private void Uninstall_Click(object sender, RoutedEventArgs e)
     {
         var win = new Views.UninstallWindow(_settings) { Owner = this };
@@ -348,4 +491,4 @@ public partial class MainWindow : Window
     private void SaveSettings() { try { SettingsService.Save(_settings); } catch { } }
 }
 
-
+public sealed record FeatureCard(string Icon, string Title, string Text);

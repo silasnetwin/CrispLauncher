@@ -127,6 +127,8 @@ public static class PluginService
         if (string.IsNullOrWhiteSpace(plugin.Version)) plugin.Version = "1.0.0";
     }
 
+    public static List<CrispPlugin> GetActivePluginsForApp(string targetApp)
+        => LoadRegistry().Where(p => p.IsEnabled && p.TargetApp.Equals(targetApp, StringComparison.OrdinalIgnoreCase)).ToList();
     public static List<CrispPlugin> LoadRegistry()
     {
         try
@@ -171,5 +173,6 @@ public static class PluginService
         new CrispPlugin { Id="crisplauncher-midnight-oled", Name="Midnight OLED Theme Pack", TargetApp="CrispLauncher", Version="1.0.0", Author="silasnetwin", Category="Themes", Description="Tiefschwarzes OLED-Theme mit Neon-Akzenten für CrispLauncher.", EntryType="theme", TriggerPrefix="", ScriptOrPayload="{\"bg\":\"#000000\",\"surface\":\"#0A0A0A\",\"accent\":\"#00E5FF\",\"text\":\"#F5F5F5\"}" }
     };
 }
+
 
 

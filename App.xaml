@@ -26,6 +26,7 @@
         <SolidColorBrush x:Key="StatusBorder" Color="#24242A"/>
         <SolidColorBrush x:Key="HeroSub" Color="#8A8A93"/>
         <SolidColorBrush x:Key="Danger" Color="#FF5F6D"/>
+        <SolidColorBrush x:Key="AccentForeground" Color="#091017"/>
     </Application.Resources>
 </Application>
 

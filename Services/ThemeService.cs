@@ -76,6 +76,7 @@ public static class ThemeService
             Set("StatusBorder", "#24242A");
             Set("HeroSub", "#8A8A93");
             Set("Danger", "#FF5F6D");
+            Set("AccentForeground", "#091017");
         }
         else
         {
@@ -102,6 +103,7 @@ public static class ThemeService
             Set("StatusBorder", "#E5E5EA");
             Set("HeroSub", "#6E6E73");
             Set("Danger", "#D70015");
+            Set("AccentForeground", "#FFFFFF");
         }
     }
 
