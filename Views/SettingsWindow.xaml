@@ -1,0 +1,45 @@
+<Window x:Class="CrispLauncher.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Einstellungen – CrispLauncher"
+        Width="560" Height="360"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#121212"
+        Foreground="#F5F5F5"
+        WindowStyle="SingleBorderWindow">
+    <Grid Margin="28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="Einstellungen" FontSize="26" FontWeight="Bold" Foreground="#F8FAFC"/>
+            <TextBlock Text="Passe an, wie sich CrispLauncher verhält." FontSize="13" Foreground="#9A9AA3" Margin="0,6,0,0"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Margin="0,24,0,0">
+            <Border Background="#18181C" BorderBrush="#26262C" BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,12">
+                <CheckBox x:Name="TrayOnCloseCheck" Content="Beim Schließen in den System-Tray minimieren"
+                          Foreground="#F5F5F5" FontSize="14" VerticalContentAlignment="Center"/>
+            </Border>
+            <Border Background="#18181C" BorderBrush="#26262C" BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,12">
+                <CheckBox x:Name="TrayAfterLaunchCheck" Content="Nach dem Starten eines Spiels in den Tray minimieren"
+                          Foreground="#F5F5F5" FontSize="14" VerticalContentAlignment="Center"/>
+            </Border>
+            <Border Background="#18181C" BorderBrush="#26262C" BorderThickness="1" CornerRadius="12" Padding="18">
+                <CheckBox x:Name="StartMinimizedCheck" Content="Minimiert starten"
+                          Foreground="#F5F5F5" FontSize="14" VerticalContentAlignment="Center"/>
+            </Border>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button Content="Abbrechen" Width="110" Height="38" Margin="0,0,10,0" Click="Cancel_Click"
+                    Background="#1E1E22" Foreground="#F5F5F5" BorderBrush="#333338"/>
+            <Button Content="Speichern" Width="110" Height="38" Click="Save_Click"
+                    Background="#2DA8FF" Foreground="#081018" BorderBrush="#2DA8FF" FontWeight="SemiBold"/>
+        </StackPanel>
+    </Grid>
+</Window>
