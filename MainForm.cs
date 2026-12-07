@@ -556,8 +556,12 @@ public sealed class MainForm : Form
         var iconRect = new Rectangle(r.X + 14, r.Y + (r.Height - 38) / 2, 38, 38);
         if (app.IconBitmap is not null)
         {
-            try { if (iconRect.Width > 0 && iconRect.Height > 0 && app.IconBitmap.Width > 0 && app.IconBitmap.Height > 0) g.DrawImage(app.IconBitmap, iconRect); }
-            catch { /* disposed/invalid bitmap - fall back silently */ app.IconBitmap = null; }
+            try
+            {
+                var bmp = app.IconBitmap;
+                if (iconRect.Width > 0 && iconRect.Height > 0 && bmp.Width > 0) g.DrawImage(bmp, iconRect);
+            }
+            catch { /* skip broken frame; keep bitmap for next paint */ }
         }
         else
         {
@@ -654,8 +658,12 @@ public sealed class MainForm : Form
         if (app.IconBitmap is not null)
         {
             var ir = new Rectangle(iconRect.X + 8, iconRect.Y + 8, Math.Max(1, iconRect.Width - 16), Math.Max(1, iconRect.Height - 16));
-            try { if (ir.Width > 0 && ir.Height > 0 && app.IconBitmap.Width > 0 && app.IconBitmap.Height > 0) g.DrawImage(app.IconBitmap, ir); }
-            catch { app.IconBitmap = null; }
+            try
+            {
+                var bmp = app.IconBitmap;
+                if (ir.Width > 0 && ir.Height > 0 && bmp.Width > 0) g.DrawImage(bmp, ir);
+            }
+            catch { /* skip broken frame; keep bitmap for next paint */ }
         }
         else { using var f = new Font("Segoe UI Semibold", 22f); var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }; g.DrawString(app.Info.Name[..1], f, new SolidBrush(t.Text2), iconRect, sf); }
 
