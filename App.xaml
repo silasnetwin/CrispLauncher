@@ -1,9 +1,31 @@
-﻿<Application x:Class="CrispLauncher.App"
+<Application x:Class="CrispLauncher.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:CrispLauncher"
-             StartupUri="MainWindow.xaml">
+>
     <Application.Resources>
-         
+        <SolidColorBrush x:Key="Bg" Color="#121212"/>
+        <SolidColorBrush x:Key="Bg2" Color="#18181C"/>
+        <SolidColorBrush x:Key="Bg3" Color="#1F1F24"/>
+        <SolidColorBrush x:Key="Surface" Color="#18181C"/>
+        <SolidColorBrush x:Key="SurfaceHover" Color="#232329"/>
+        <SolidColorBrush x:Key="Border" Color="#26262C"/>
+        <SolidColorBrush x:Key="BorderHover" Color="#4CC9F0"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#F5F5F5"/>
+        <SolidColorBrush x:Key="TextSecondary" Color="#A1A1AA"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#8A8A93"/>
+        <SolidColorBrush x:Key="Accent" Color="#2DA8FF"/>
+        <SolidColorBrush x:Key="AccentSoft" Color="#1A2DA8FF"/>
+        <SolidColorBrush x:Key="TitleBarBg" Color="#121212"/>
+        <SolidColorBrush x:Key="InputBg" Color="#18181C"/>
+        <SolidColorBrush x:Key="InputBorder" Color="#2A2A30"/>
+        <SolidColorBrush x:Key="ChipBg" Color="#18181C"/>
+        <SolidColorBrush x:Key="ChipText" Color="#D4D4D8"/>
+        <SolidColorBrush x:Key="BadgeBg" Color="#AA101014"/>
+        <SolidColorBrush x:Key="StatusBg" Color="#151518"/>
+        <SolidColorBrush x:Key="StatusBorder" Color="#24242A"/>
+        <SolidColorBrush x:Key="HeroSub" Color="#8A8A93"/>
+        <SolidColorBrush x:Key="Danger" Color="#FF5F6D"/>
     </Application.Resources>
 </Application>
+

@@ -7,7 +7,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using CrispLauncher.Models;
 using CrispLauncher.Services;
-using Forms = System.Windows.Forms;
 using MediaColor = System.Windows.Media.Color;
 using Point = System.Windows.Point;
 
@@ -19,7 +18,7 @@ public partial class MainWindow : Window
     private readonly List<LibraryItem> _allItems = new();
     private readonly ObservableCollection<LibraryItem> _visibleItems = new();
     private LibraryItem? _lastLaunched;
-    private Forms.NotifyIcon? _trayIcon;
+    private NativeTrayIcon? _trayIcon;
     private bool _isExitRequested;
     private string _activeTab = "Library"; // Library | Favorites | CrispSuite
 
@@ -33,11 +32,18 @@ public partial class MainWindow : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        ApplyDarkTitleBar();
-        ApplyRoundedCorners();
+        ThemeService.Apply(ThemeService.Parse(_settings.Theme));
+        ThemeService.ApplyTitleBar(this, ThemeService.IsDark(ThemeService.Parse(_settings.Theme)));
         SetupTray();
         RestoreSortSelection();
         LoadLibrary();
+        InstallService.EnsureStartMenuShortcut();
+        InstallService.EnsureUninstallRegistration();
+
+        if (_settings.AutoCheckUpdates)
+        {
+            _ = CheckForUpdatesAsync(silent: true);
+        }
 
         if (_settings.StartMinimized)
         {
@@ -71,36 +77,11 @@ public partial class MainWindow : Window
 
     private void SetupTray()
     {
-        _trayIcon = new Forms.NotifyIcon
-        {
-            Text = "CrispLauncher",
-            Visible = true
-        };
-
-        try
-        {
-            var exePath = Environment.ProcessPath;
-            if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
-            {
-                _trayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(exePath) ?? System.Drawing.SystemIcons.Application;
-            }
-            else
-            {
-                _trayIcon.Icon = System.Drawing.SystemIcons.Application;
-            }
-        }
-        catch
-        {
-            _trayIcon.Icon = System.Drawing.SystemIcons.Application;
-        }
-
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Öffnen", null, (_, _) => Dispatcher.Invoke(ShowMainWindow));
-        menu.Items.Add("Einstellungen", null, (_, _) => Dispatcher.Invoke(() => { ShowMainWindow(); OpenSettings(); }));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Beenden", null, (_, _) => Dispatcher.Invoke(ExitApp));
-        _trayIcon.ContextMenuStrip = menu;
-        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowMainWindow);
+        _trayIcon = new NativeTrayIcon(this, "CrispLauncher");
+        _trayIcon.OpenRequested += (_, _) => Dispatcher.Invoke(ShowMainWindow);
+        _trayIcon.SettingsRequested += (_, _) => Dispatcher.Invoke(() => { ShowMainWindow(); OpenSettings(); });
+        _trayIcon.UpdateRequested += (_, _) => Dispatcher.Invoke(async () => { ShowMainWindow(); await CheckForUpdatesAsync(silent: false); });
+        _trayIcon.ExitRequested += (_, _) => Dispatcher.Invoke(ExitApp);
     }
 
     private void ShowMainWindow()
@@ -519,7 +500,35 @@ public partial class MainWindow : Window
         var result = win.ShowDialog();
         if (result == true)
         {
+            ThemeService.Apply(ThemeService.Parse(_settings.Theme));
+            ThemeService.ApplyTitleBar(this, ThemeService.IsDark(ThemeService.Parse(_settings.Theme)));
             SaveSettings();
+        }
+    }
+
+    private async Task CheckForUpdatesAsync(bool silent)
+    {
+        try
+        {
+            var result = await UpdateManager.CheckForUpdatesAsync();
+            if (result is null)
+            {
+                if (!silent) System.Windows.MessageBox.Show("Es konnte keine Update-Information abgerufen werden.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (!result.IsUpdateAvailable)
+            {
+                if (!silent) System.Windows.MessageBox.Show($"CrispLauncher ist aktuell (v{result.CurrentVersion}).", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var win = new Views.UpdateWindow(result) { Owner = this };
+            win.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            if (!silent) System.Windows.MessageBox.Show($"Update-Prüfung fehlgeschlagen:\n{ex.Message}", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -544,55 +553,10 @@ public partial class MainWindow : Window
         return basis.ToLowerInvariant();
     }
 
-    private void ApplyDarkTitleBar()
-    {
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return;
-            int useDark = 1;
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
-            // Also set caption/border color to match our theme (Windows 11)
-            int caption = ColorToInt(0x12, 0x12, 0x12);
-            int border = ColorToInt(0x26, 0x26, 0x2C);
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref caption, sizeof(int));
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref border, sizeof(int));
-        }
-        catch
-        {
-            // Non-fatal on older Windows versions.
-        }
-    }
 
-    private void ApplyRoundedCorners()
-    {
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return;
-            int preference = DWMWCP_ROUND;
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
-        }
-        catch
-        {
-            // Non-fatal.
-        }
-    }
-
-    private static int ColorToInt(byte r, byte g, byte b)
-    {
-        // COLORREF format 0x00BBGGRR
-        return r | (g << 8) | (b << 16);
-    }
-
-    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-    private const int DWMWA_CAPTION_COLOR = 35;
-    private const int DWMWA_BORDER_COLOR = 34;
-    private const int DWMWCP_ROUND = 2;
-
-    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 }
+
+
+
 
 
