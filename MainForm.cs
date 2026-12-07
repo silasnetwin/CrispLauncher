@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -296,6 +296,7 @@ public sealed class MainForm : Form
         int w = 210; int itemH = 34; int pad = 6;
         var labels = new (string label, Action action, bool danger)[]
         {
+            ("Details", () => OpenDetail(app), false),
             ("Installationsordner öffnen", () => CrispSuiteService.OpenFolder(app), false),
             ("Auf GitHub ansehen", () => Process.Start(new ProcessStartInfo { FileName = $"https://github.com/{app.Info.GitHubRepo}", UseShellExecute = true }), false),
             ("Deinstallieren", () => UninstallApp(app), true),
@@ -473,40 +474,22 @@ public sealed class MainForm : Form
     {
         var t = ThemeService.Current;
         using (var f = new Font("Segoe UI Semibold", 21f)) g.DrawString("Suite", f, new SolidBrush(t.Text), Pad, y);
-        y += 36;
-        using (var f = new Font("Segoe UI", 9.5f)) g.DrawString("Deine Crisp-Apps. Schnell, leicht, lokal.", f, new SolidBrush(t.Muted), Pad, y);
-        y += 26;
 
-        // compact stats line
-        var installed = _apps.Count(a => a.IsInstalled);
-        var running = _apps.Count(a => a.IsRunning);
-        long totalRam = _apps.Where(a => a.IsRunning).Sum(a => a.WorkingSetBytes);
-        using (var f = new Font("Segoe UI", 9f))
-            g.DrawString($"{installed}/{_apps.Count} installiert   ·   {running} aktiv   ·   {totalRam / 1024 / 1024} MB RAM", f, new SolidBrush(t.Muted), Pad, y);
-        var refreshRect = new Rectangle(ClientSize.Width - Pad - 100, y - 4, 100, 28);
+        var refreshRect = new Rectangle(ClientSize.Width - Pad - 100, y + 4, 100, 28);
         DrawSecondaryButton(g, refreshRect, "Aktualisieren");
         Hit(refreshRect, () => { _ = RefreshAppsWithUpdatesAsync(); });
-        y += 28;
+        y += 44;
 
-        // 2x2 grid
-        int gap = 18;
-        int cardW = (ClientSize.Width - Pad * 2 - gap) / 2;
-        int cardH = 168;
+        int rowH = 76;
+        int listW = ClientSize.Width - Pad * 2;
         for (int i = 0; i < _apps.Count; i++)
         {
-            int col = i % 2;
-            int row = i / 2;
-            var r = new Rectangle(Pad + col * (cardW + gap), y + row * (cardH + gap), cardW, cardH);
-            DrawAppCard(g, r, _apps[i]);
+            var r = new Rectangle(Pad, y + i * rowH, listW, rowH);
+            DrawAppRow(g, r, _apps[i], isLast: i == _apps.Count - 1);
         }
-        int rows = (int)Math.Ceiling(_apps.Count / 2.0);
-        y += rows * (cardH + gap) + 6;
-        using (var f = new Font("Segoe UI", 8.5f))
-            g.DrawString("Tipp: Karte öffnen für Details. Marketplace-Plugins können das Launcher-Theme live ändern.", f, new SolidBrush(t.Muted), Pad, y);
-        y += 22;
+        y += _apps.Count * rowH + 12;
         return y;
     }
-
     private void DrawCardShell(Graphics g, Rectangle r, bool hovered)
     {
         var t = ThemeService.Current;
@@ -542,96 +525,72 @@ public sealed class MainForm : Form
         using (var tb = new SolidBrush(fg)) g.DrawString(text, f, tb, pr.X + 6, pr.Y + 3);
     }
 
-    private void DrawAppCard(Graphics g, Rectangle r, CrispAppEntry app)
+    private void DrawAppRow(Graphics g, Rectangle r, CrispAppEntry app, bool isLast)
     {
         var t = ThemeService.Current;
-        bool hovered = _hover?.rect == r && _hover?.kind == "card";
-        DrawCardShell(g, r, hovered);
+        bool hovered = _hover?.rect == r && _hover?.kind == "row";
+        if (hovered)
+        {
+            using var hb = new SolidBrush(t.SurfaceHover);
+            FillRound(g, hb, r, 10);
+        }
 
-        var glow = BrandGlow(app.Info.Name);
-        var iconRect = new Rectangle(r.X + 20, r.Y + 20, 52, 52);
-        // subtle neutral icon box (no neon glow)
-        using (var ib = new SolidBrush(t.IsDark ? Color.FromArgb(255, 44, 44, 48) : Color.FromArgb(255, 245, 245, 247)))
-            FillRound(g, ib, iconRect, 12);
-        using (var ip = new Pen(t.Border)) DrawRound(g, ip, iconRect, 12);
+        Hit(r, () => OpenDetail(app), "row", app);
+
+        var iconRect = new Rectangle(r.X + 14, r.Y + (r.Height - 38) / 2, 38, 38);
         if (app.IconBitmap is not null)
         {
-            var inner = new Rectangle(iconRect.X + 7, iconRect.Y + 7, Math.Max(1, iconRect.Width - 14), Math.Max(1, iconRect.Height - 14));
-            if (inner.Width > 0 && inner.Height > 0) g.DrawImage(app.IconBitmap, inner);
+            g.DrawImage(app.IconBitmap, iconRect);
         }
         else
         {
-            using var f = new Font("Segoe UI Semibold", 18f);
+            using var fb = new SolidBrush(t.SurfaceHover);
+            FillRound(g, fb, iconRect, 8);
+            using var f = new Font("Segoe UI Semibold", 13f);
             var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString(app.Info.Name[..1], f, new SolidBrush(t.Text2), iconRect, sf);
+            g.DrawString(app.Info.Name[..1], f, new SolidBrush(t.Muted), iconRect, sf);
         }
-        var headerHit = new Rectangle(r.X, r.Y, r.Width, 104);
-        Hit(headerHit, () => OpenDetail(app), "card", app);
         Hit(iconRect, () => OpenDetail(app), "icon", app);
 
-        // name + version pill
-        int tx = r.X + 86;
-        int nameY = r.Y + 18;
-        using (var nameFont = new Font("Segoe UI Semibold", 13f))
+        int tx = iconRect.Right + 14;
+        int nameY = r.Y + 16;
+        using (var nameFont = new Font("Segoe UI Semibold", 12f))
         using (var nameBrush = new SolidBrush(t.Text))
         {
             g.DrawString(app.Info.Name, nameFont, nameBrush, tx, nameY);
             var nameW = (int)g.MeasureString(app.Info.Name, nameFont).Width;
-            DrawVersionPill(g, app.VersionText, tx + nameW + 8, nameY + 2);
+            using var verFont = new Font("Segoe UI", 9f);
+            using var verBrush = new SolidBrush(t.Muted);
+            g.DrawString(app.VersionText, verFont, verBrush, tx + nameW + 8, nameY + 2);
         }
 
-        // short description
-        using (var f = new Font("Segoe UI", 9f))
-        using (var mb = new SolidBrush(t.Muted))
-            g.DrawString(ShortDesc(app.Info.Name), f, mb, new RectangleF(tx, r.Y + 44, r.Width - tx - 20, 20));
-
-        // status dot + ram, and keycaps to the right
-        int statusY = r.Y + 72;
+        int statusY = r.Y + 40;
         var statusColor = !app.IsInstalled ? t.Muted : (app.IsRunning ? t.Success : t.Text2);
-        var statusLabel = !app.IsInstalled ? "Nicht installiert" : (app.IsRunning ? $"Aktiv · {Math.Max(1, app.WorkingSetBytes / 1024 / 1024)} MB" : "Installiert");
+        var statusLabel = !app.IsInstalled ? "Nicht installiert" : (app.IsRunning ? $"Aktiv \u00B7 {Math.Max(1, app.WorkingSetBytes / 1024 / 1024)} MB" : "Installiert");
         using (var dotBrush = new SolidBrush(statusColor)) g.FillEllipse(dotBrush, tx, statusY + 5, 7, 7);
-        using (var f = new Font("Segoe UI", 8.8f)) g.DrawString(statusLabel, f, new SolidBrush(t.Text2), tx + 12, statusY);
-        var statusW = 12 + (int)g.MeasureString(statusLabel, new Font("Segoe UI", 8.8f)).Width;
-
-        // keycaps (mechanical)
-        int kx = tx + statusW + 14;
-        int maxKx = r.Right - 20;
-        if (app.HotkeyParts.Length > 0 && kx < maxKx - 60)
+        using (var sfFont = new Font("Segoe UI", 8.8f))
+        using (var sfBrush = new SolidBrush(t.Muted))
         {
-            for (int i = 0; i < app.HotkeyParts.Length; i++)
-            {
-                var part = app.HotkeyParts[i];
-                using var kf = new Font("Segoe UI", 7.8f);
-                var kw = (int)g.MeasureString(part, kf).Width + 10;
-                if (kx + kw > maxKx) break;
-                var kr = new Rectangle(kx, statusY - 1, kw, 20);
-                using (var kb = new SolidBrush(t.IsDark ? Color.FromArgb(255, 28, 36, 50) : Color.FromArgb(255, 242, 245, 249))) FillRound(g, kb, kr, 5);
-                using (var kp = new Pen(t.Border)) DrawRound(g, kp, kr, 5);
-                using (var kbb = new Pen(Color.FromArgb(t.IsDark ? 40 : 30, 0, 0, 0))) g.DrawLine(kbb, kr.X + 3, kr.Bottom, kr.Right - 3, kr.Bottom); // mechanical bottom edge
-                var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                g.DrawString(part, kf, new SolidBrush(t.Text2), kr, sf);
-                kx = kr.Right + 4;
-                if (i < app.HotkeyParts.Length - 1)
-                {
-                    using (var pf = new Font("Segoe UI", 7.5f)) g.DrawString("+", pf, new SolidBrush(t.Muted), kx, statusY + 1);
-                    kx += 12;
-                }
-            }
+            g.DrawString(statusLabel, sfFont, sfBrush, tx + 12, statusY);
+            float statusW = 12 + g.MeasureString(statusLabel, sfFont).Width;
+            if (!string.IsNullOrWhiteSpace(app.Info.Hotkey))
+                g.DrawString($"  \u00B7  {app.Info.Hotkey}", sfFont, sfBrush, tx + statusW, statusY);
         }
 
-        // action bar
-        int by = r.Bottom - 46;
-        var primaryRect = new Rectangle(r.X + 20, by, 110, 32);
-        DrawPrimaryButton(g, primaryRect, app.PrimaryActionText);
-        Hit(primaryRect, () => _ = PrimaryActionAsync(app));
-
-        var detailRect = new Rectangle(primaryRect.Right + 8, by, 90, 32);
-        DrawSecondaryButton(g, detailRect, "Details");
-        Hit(detailRect, () => OpenDetail(app));
-
-        var moreRect = new Rectangle(r.Right - 20 - 32, by, 32, 32);
-        DrawSecondaryButton(g, moreRect, "•••");
+        int btnY = r.Y + (r.Height - 30) / 2;
+        var moreRect = new Rectangle(r.Right - 14 - 30, btnY, 30, 30);
+        DrawSecondaryButton(g, moreRect, "\u2022\u2022\u2022");
         Hit(moreRect, () => OpenAppMenu(app, new Point(moreRect.Left - 170, moreRect.Bottom + 6)), "menu", app);
+
+        var openRect = new Rectangle(moreRect.Left - 8 - 92, btnY, 92, 30);
+        DrawPrimaryButton(g, openRect, app.PrimaryActionText);
+        Hit(openRect, () => _ = PrimaryActionAsync(app));
+
+        if (!isLast)
+        {
+            using var sp = new Pen(t.Border);
+            g.DrawLine(sp, r.X + 14, r.Bottom - 1, r.Right - 14, r.Bottom - 1);
+        }
     }
     private void OpenDetail(CrispAppEntry app)
     {
@@ -790,7 +749,6 @@ public sealed class MainForm : Form
         var t = ThemeService.Current;
         using (var f = new Font("Segoe UI Semibold", 21f)) g.DrawString("Marketplace", f, new SolidBrush(t.Text), Pad, y);
 
-        // top right actions: Plugin-Agent + .crispplugin import
         var createRect = new Rectangle(ClientSize.Width - Pad - 230, y + 2, 230, 32);
         DrawPrimaryButton(g, createRect, "Plugin mit Coding-Agent erstellen");
         Hit(createRect, () => { _view = "submit"; _scrollY = 0; Invalidate(); });
@@ -798,11 +756,8 @@ public sealed class MainForm : Form
         DrawSecondaryButton(g, importRect, ".crispplugin importieren");
         Hit(importRect, ImportPlugin);
 
-        y += 36;
-        using (var f = new Font("Segoe UI", 9.5f)) g.DrawString("Plugins für die CrispSuite. Installieren, nutzen, exportieren oder entfernen.", f, new SolidBrush(t.Muted), Pad, y);
-        y += 28;
+        y += 44;
 
-        // filters + search row
         string[] cats = ["All", "CrispRun", "CrispShot", "CrispDock", "CrispLauncher"];
         int fx = Pad;
         foreach (var cat in cats)
@@ -827,19 +782,16 @@ public sealed class MainForm : Form
         var sTxt = string.IsNullOrEmpty(_searchText) ? "Suche Plugins..." : _searchText;
         using (var sb = new SolidBrush(string.IsNullOrEmpty(_searchText) ? t.Muted : t.Text)) g.DrawString(sTxt + (_searchFocused ? "|" : ""), new Font("Segoe UI", 8.8f), sb, _searchRect.X + 10, _searchRect.Y + 5);
 
-        y += 38;
-        var installedCount = _plugins.Count(p => p.IsInstalled);
-        using (var f = new Font("Segoe UI", 8.8f)) g.DrawString($"{installedCount} von {_plugins.Count} Plugins installiert", f, new SolidBrush(t.Muted), Pad, y);
-        y += 20;
+        y += 42;
 
         IEnumerable<CrispPlugin> q = _plugins;
         if (_marketFilter != "All") q = q.Where(p => p.TargetApp.Equals(_marketFilter, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(_marketSearch)) q = q.Where(p => (p.Name + " " + p.Description + " " + p.TargetApp + " " + p.Category + " " + p.Author).Contains(_marketSearch, StringComparison.OrdinalIgnoreCase));
         var list = q.OrderByDescending(p => p.IsInstalled).ThenBy(p => p.TargetApp).ThenBy(p => p.Name).ToList();
 
-        int gap = 14;
+        int gap = 16;
         int cardW = (ClientSize.Width - Pad * 2 - gap) / 2;
-        int cardH = 168;
+        int cardH = 132;
         for (int i = 0; i < list.Count; i++)
         {
             int col = i % 2; int row = i / 2;
@@ -847,61 +799,45 @@ public sealed class MainForm : Form
             DrawPluginCard(g, r, list[i]);
         }
         int rows = (int)Math.Ceiling(list.Count / 2.0);
-        y += Math.Max(60, rows * (cardH + gap)) + 20;
+        y += Math.Max(40, rows * (cardH + gap)) + 16;
         if (list.Count == 0)
         {
-            using var f = new Font("Segoe UI", 10f); g.DrawString("Keine Plugins gefunden.", f, new SolidBrush(t.Muted), Pad, y - 30);
+            using var f = new Font("Segoe UI", 10f); g.DrawString("Keine Plugins gefunden.", f, new SolidBrush(t.Muted), Pad, y - 10);
         }
         return y;
     }
-
     private void DrawPluginCard(Graphics g, Rectangle r, CrispPlugin plugin)
     {
         var t = ThemeService.Current;
-        bool hovered = _hover?.tag == plugin && _hover?.kind == "plugin";
+        bool hovered = _hover?.rect == r && _hover?.kind == "plugin";
         DrawCardShell(g, r, hovered);
-        Hit(r, () => { }, "plugin", plugin); // hover tracking
+        Hit(r, () => { }, "plugin", plugin);
 
-        // top row: category tag left, status right
-        using var catFont = new Font("Segoe UI", 8f);
-        var catText = string.IsNullOrWhiteSpace(plugin.Category) ? plugin.TargetApp : plugin.Category;
-        var catW = (int)g.MeasureString(catText, catFont).Width + 14;
-        var catRect = new Rectangle(r.X + 16, r.Y + 14, catW, 20);
-        using (var cb = new SolidBrush(t.IsDark ? Color.FromArgb(255, 26, 34, 48) : Color.FromArgb(255, 238, 242, 247))) FillRound(g, cb, catRect, 6);
-        using (var cp = new Pen(t.Border)) DrawRound(g, cp, catRect, 6);
-        using (var ctb = new SolidBrush(t.Muted)) g.DrawString(catText, catFont, ctb, catRect.X + 7, catRect.Y + 3);
+        using (var nf = new Font("Segoe UI Semibold", 12.5f))
+            g.DrawString(plugin.Name, nf, new SolidBrush(t.Text), r.X + 18, r.Y + 18);
 
-        var statusText = plugin.IsInstalled ? "● Aktiv" : "Verfügbar";
-        using var sf = new Font("Segoe UI", 8.5f, plugin.IsInstalled ? FontStyle.Bold : FontStyle.Regular);
-        var sw = (int)g.MeasureString(statusText, sf).Width;
-        using (var stb = new SolidBrush(plugin.IsInstalled ? t.Success : t.Muted)) g.DrawString(statusText, sf, stb, r.Right - 16 - sw, r.Y + 16);
+        using (var mf = new Font("Segoe UI", 8.5f))
+            g.DrawString($"{plugin.TargetApp}  \u00B7  v{plugin.Version}  \u00B7  {plugin.Author}", mf, new SolidBrush(t.Muted), r.X + 18, r.Y + 44);
 
-        // name + target
-        using (var nf = new Font("Segoe UI Semibold", 12.5f)) g.DrawString(plugin.Name, nf, new SolidBrush(t.Text), r.X + 16, r.Y + 42);
-        using (var tf = new Font("Segoe UI", 8.5f)) g.DrawString(plugin.TargetApp, tf, new SolidBrush(t.Muted), r.X + 16, r.Y + 66);
+        using (var df = new Font("Segoe UI", 9f))
+            g.DrawString(plugin.Description, df, new SolidBrush(t.Text2), new RectangleF(r.X + 18, r.Y + 64, r.Width - 36, 38));
 
-        // description
-        using (var df = new Font("Segoe UI", 9f)) g.DrawString(plugin.Description, df, new SolidBrush(t.Text2), new RectangleF(r.X + 16, r.Y + 86, r.Width - 32, 38));
-
-        // bottom row: author/version left, button right
-        int by = r.Bottom - 44;
-        using (var mf = new Font("Segoe UI", 8.5f)) g.DrawString($"von {plugin.Author}  ·  v{plugin.Version}", mf, new SolidBrush(t.Muted), r.X + 16, by + 8);
-
+        int by = r.Bottom - 42;
         if (!plugin.IsInstalled)
         {
-            var installR = new Rectangle(r.Right - 16 - 120, by, 120, 32);
+            var installR = new Rectangle(r.Right - 18 - 120, by, 120, 30);
             DrawPrimaryButton(g, installR, "Installieren");
             Hit(installR, () => InstallPlugin(plugin));
         }
         else
         {
-            var rem = new Rectangle(r.Right - 16 - 90, by, 90, 32);
+            var rem = new Rectangle(r.Right - 18 - 90, by, 90, 30);
             DrawDangerButton(g, rem, "Entfernen");
             Hit(rem, () => RemovePlugin(plugin));
-            var exp = new Rectangle(rem.Left - 8 - 96, by, 96, 32);
+            var exp = new Rectangle(rem.Left - 8 - 90, by, 90, 30);
             DrawSecondaryButton(g, exp, "Exportieren");
             Hit(exp, () => ExportPlugin(plugin));
-            var cfg = new Rectangle(exp.Left - 8 - 104, by, 104, 32);
+            var cfg = new Rectangle(exp.Left - 8 - 104, by, 104, 30);
             DrawSecondaryButton(g, cfg, "Konfigurieren");
             Hit(cfg, () => ConfigurePlugin(plugin));
         }
@@ -917,10 +853,7 @@ public sealed class MainForm : Form
         using (var tb = new SolidBrush(t.Text))
             g.DrawString("Plugin mit Coding-Agent erstellen", f, tb, Pad, y);
         y += 34;
-        using (var f = new Font("Segoe UI", 9.5f))
-        using (var mb = new SolidBrush(t.Muted))
-            g.DrawString("Beschreibe das Plugin. CrispLauncher erzeugt dir einen fertigen Prompt für OpenCode, Claude Code oder Codex.", f, mb, Pad, y);
-        y += 28;
+        y += 10;
 
         int gap = 18;
         int leftW = (int)((ClientSize.Width - Pad * 2 - gap) * 0.44);
