@@ -5,6 +5,9 @@ namespace CrispLauncher;
 
 internal static class Program
 {
+    private const string MutexName = "Local\\CrispLauncher_SingleInstance_v4";
+    private const string ShowEventName = "Local\\CrispLauncher_Show_v4";
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -31,14 +34,14 @@ internal static class Program
             return;
         }
 
-        // single instance
-        using var mutex = new Mutex(true, "Local\\CrispLauncher_SingleInstance_v4", out bool created);
+        using var mutex = new Mutex(true, MutexName, out bool created);
+        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         if (!created)
         {
-            // try to signal existing by starting a named event? simple: just exit
+            try { showEvent.Set(); } catch { }
             return;
         }
 
-        Application.Run(new MainForm(settings));
+        Application.Run(new MainForm(settings, showEvent));
     }
 }

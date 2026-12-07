@@ -217,7 +217,7 @@ public static class PluginService
         var result = new List<CrispPlugin>();
         var repos = new[] { "silasnetwin/CrispRun", "silasnetwin/CrispShot", "silasnetwin/CrispDock", "silasnetwin/CrispLauncher" };
         using var http = new HttpClient();
-        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", "4.0.0"));
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", "4.0.1"));
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         foreach (var repo in repos)
         {
@@ -284,3 +284,4 @@ public static class PluginService
         new CrispPlugin { Id="crisplauncher-arctic-frost", Name="Arctic Frost Theme", TargetApp="CrispLauncher", Version="1.0.0", Author="silasnetwin", Category="Themes", Description="Helles Frost-Theme mit kühlen Blau-Akzenten für CrispLauncher.", EntryType="theme", TriggerPrefix="", ScriptOrPayload="{\"name\":\"Arctic Frost\",\"bg\":\"#EEF5FB\",\"bg2\":\"#F7FBFF\",\"surface\":\"#FFFFFF\",\"border\":\"#D5E6F5\",\"accent\":\"#0A84D6\",\"text\":\"#152033\",\"muted\":\"#6C819A\"}" },
     };
 }
+

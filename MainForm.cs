@@ -49,8 +49,12 @@ public sealed class MainForm : Form
     private const int Pad = 24;
     private const int TopNavH = 72;
 
-    public MainForm(AppSettings settings)
+    private readonly EventWaitHandle? _showEvent;
+    private System.Threading.Thread? _showEventThread;
+
+    public MainForm(AppSettings settings, EventWaitHandle? showEvent = null)
     {
+        _showEvent = showEvent;
         _settings = settings;
         Text = "CrispLauncher";
         Size = new Size(1040, 720);
@@ -97,6 +101,7 @@ public sealed class MainForm : Form
         RefreshApps(silent: true);
         LoadMarketplace();
         _refreshTimer.Start();
+        StartShowEventListener();
         if (_settings.AutoCheckUpdates) _ = CheckForUpdatesAsync(silent: true);
         if (_settings.StartMinimized) { Hide(); ShowInTaskbar = false; }
     }
@@ -111,7 +116,27 @@ public sealed class MainForm : Form
     }
 
     private void ShowMainWindow() { Show(); ShowInTaskbar = true; WindowState = FormWindowState.Normal; Activate(); }
-    private void ExitApp() { _exitRequested = true; _tray?.Dispose(); _tray = null; Close(); }
+    private void StartShowEventListener()
+    {
+        if (_showEvent == null) return;
+        _showEventThread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                while (!_exitRequested)
+                {
+                    if (_showEvent.WaitOne(500))
+                    {
+                        try { BeginInvoke(ShowMainWindow); } catch { }
+                    }
+                }
+            }
+            catch { }
+        }) { IsBackground = true, Name = "CrispLauncher.ShowEvent" };
+        _showEventThread.Start();
+    }
+
+    private void ExitApp() { _exitRequested = true; try { _showEvent?.Set(); } catch { } _tray?.Dispose(); _tray = null; Close(); }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
@@ -128,19 +153,41 @@ public sealed class MainForm : Form
 
     private void SaveSettings() { try { SettingsService.Save(_settings); } catch { } }
 
+    [System.Runtime.InteropServices.DllImport("psapi.dll")]
+    private static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+    private void TrimMemory()
+    {
+        try
+        {
+            GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            EmptyWorkingSet(Process.GetCurrentProcess().Handle);
+        }
+        catch { }
+    }
+
     private void RefreshApps(bool silent)
     {
         try
         {
+            var old = _apps;
             _apps = CrispSuiteService.GetApps();
+            // dispose old icon bitmaps that are no longer used
+            foreach (var a in old)
+            {
+                try { if (a.IconBitmap is not null && !_apps.Any(n => ReferenceEquals(n.IconBitmap, a.IconBitmap))) a.IconBitmap.Dispose(); } catch { }
+            }
             Invalidate();
+            TrimMemory();
             if (!silent) return;
             _ = Task.Run(async () =>
             {
                 try
                 {
                     await CrispSuiteService.RefreshUpdateInfoAsync(_apps);
-                    BeginInvoke(Invalidate);
+                    try { BeginInvoke(() => { Invalidate(); }); } catch { }
                 }
                 catch { }
             });
@@ -287,30 +334,21 @@ public sealed class MainForm : Form
         using (var f = new Font("Segoe UI Semibold", 15f)) g.DrawString("CrispSuite", f, new SolidBrush(t.Text), Pad + 46, 16);
         using (var f = new Font("Segoe UI", 9f)) g.DrawString("Launcher v" + UpdateManager.CurrentVersion, f, new SolidBrush(t.Muted), Pad + 46, 40);
 
-        // nav pills
-        int nx = 280;
-        nx = NavPill(g, "Meine Apps", "home", nx, _view == "home" || _view == "detail");
-        nx = NavPill(g, "Marketplace", "market", nx, _view == "market");
-        nx = NavPill(g, "Plugin einreichen", "submit", nx, _view == "submit");
-        nx = NavPill(g, "Einstellungen", "settings", nx, _view == "settings");
-
-        // right side: RAM + theme toggle
-        long totalRam = _apps.Where(a => a.IsRunning).Sum(a => a.WorkingSetBytes);
-        var running = _apps.Count(a => a.IsRunning);
-        string ramText = $"● {running} aktiv · {totalRam / 1024 / 1024} MB";
-        using (var f = new Font("Segoe UI", 9f))
-        {
-            var sz = g.MeasureString(ramText, f);
-            var rx = ClientSize.Width - Pad - 260 - (int)sz.Width - 20;
-            using var dot = new SolidBrush(running > 0 ? t.Success : t.Muted);
-            g.DrawString(ramText, f, new SolidBrush(t.Text2), rx, 28);
-        }
-
-        // theme toggle
-        int tx = ClientSize.Width - Pad - 250;
+        // theme toggle (right side, fixed)
+        int toggleW = 74 + 60 + 74 + 8; // 3 buttons + gaps
+        int tx = ClientSize.Width - Pad - toggleW;
         ThemeToggle(g, "Dunkel", "Dark", new Rectangle(tx, 20, 74, 32), !_settings.Theme.Equals("Light", StringComparison.OrdinalIgnoreCase) && !_settings.Theme.Equals("System", StringComparison.OrdinalIgnoreCase) && PluginService.GetActiveLauncherThemePalette() is null);
         ThemeToggle(g, "Hell", "Light", new Rectangle(tx + 78, 20, 60, 32), _settings.Theme.Equals("Light", StringComparison.OrdinalIgnoreCase) && PluginService.GetActiveLauncherThemePalette() is null);
         ThemeToggle(g, "System", "System", new Rectangle(tx + 142, 20, 74, 32), _settings.Theme.Equals("System", StringComparison.OrdinalIgnoreCase) && PluginService.GetActiveLauncherThemePalette() is null);
+
+        // nav pills (left/middle) with fixed 12px gap and min 32px clearance to theme toggle
+        int nx = 270;
+        int navRightLimit = tx - 32;
+        nx = NavPill(g, "Meine Apps", "home", nx, _view == "home" || _view == "detail", 12);
+        nx = NavPill(g, "Marketplace", "market", nx, _view == "market", 12);
+        nx = NavPill(g, "Plugin einreichen", "submit", nx, _view == "submit", 12);
+        nx = NavPill(g, "Einstellungen", "settings", nx, _view == "settings", 12);
+        // if overlap (small window), nav pills still render but theme toggle stays right-fixed
     }
 
     private void DrawAppLogoGlyph(Graphics g, Rectangle r, Color accent)
@@ -323,7 +361,7 @@ public sealed class MainForm : Form
         g.FillEllipse(dot, r.X + r.Width / 2 - 3, r.Y + r.Height / 2 - 3, 6, 6);
     }
 
-    private int NavPill(Graphics g, string text, string view, int x, bool active)
+    private int NavPill(Graphics g, string text, string view, int x, bool active, int gap = 12)
     {
         var t = ThemeService.Current;
         using var f = new Font("Segoe UI", 9.5f, active ? FontStyle.Bold : FontStyle.Regular);
@@ -334,8 +372,8 @@ public sealed class MainForm : Form
         using var tb = new SolidBrush(active ? t.Accent : t.Text2);
         var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(text, f, tb, r, sf);
-        Hit(r, () => { _view = view; _scrollY = 0; if (view == "market") LoadMarketplace(); Invalidate(); });
-        return r.Right + 8;
+        Hit(r, () => { _view = view; _scrollY = 0; if (view == "market") LoadMarketplace(); Invalidate(); TrimMemory(); });
+        return r.Right + gap;
     }
 
     private void ThemeToggle(Graphics g, string text, string value, Rectangle r, bool active)
@@ -556,18 +594,35 @@ public sealed class MainForm : Form
         var statusColor = !app.IsInstalled ? t.Muted : (app.IsRunning ? t.Success : t.Text2);
         using (var f = new Font("Segoe UI", 9.5f)) g.DrawString("● " + app.StatusText + (string.IsNullOrWhiteSpace(app.InstalledVersion) ? "" : $"   ·   v{app.InstalledVersion}"), f, new SolidBrush(statusColor), header.X + 120, header.Y + 82);
 
-        // actions on header right
-        var pRect = new Rectangle(header.Right - 24 - 140, header.Y + 24, 140, 34);
+        // actions on header right (2x2 grid)
+        int btnW = 116; int btnH = 34; int gapB = 10; int marginR = 24;
+        int rightCol = header.Right - marginR - btnW;
+        int leftCol = rightCol - gapB - btnW;
+        int row1Y = header.Y + 20;
+        int row2Y = row1Y + btnH + 10;
+
+        var ghRect = new Rectangle(leftCol, row1Y, btnW, btnH);
+        DrawSmallButton(g, ghRect, "GitHub", false);
+        Hit(ghRect, () => Process.Start(new ProcessStartInfo { FileName = $"https://github.com/{app.Info.GitHubRepo}", UseShellExecute = true }));
+
+        var pRect = new Rectangle(rightCol, row1Y, btnW, btnH);
         DrawAccentButton(g, pRect, app.PrimaryActionText, accent);
         Hit(pRect, () => _ = PrimaryActionAsync(app));
-        var fRect = new Rectangle(header.Right - 24 - 140 - 8 - 90, header.Y + 24, 90, 34);
-        DrawSmallButton(g, fRect, "Ordner", false); Hit(fRect, () => CrispSuiteService.OpenFolder(app));
-        var ghRect = new Rectangle(header.Right - 24 - 140 - 8 - 90 - 8 - 90, header.Y + 24, 90, 34);
-        DrawSmallButton(g, ghRect, "GitHub", false); Hit(ghRect, () => Process.Start(new ProcessStartInfo { FileName = $"https://github.com/{app.Info.GitHubRepo}", UseShellExecute = true }));
+
+        var fRect = new Rectangle(leftCol, row2Y, btnW, btnH);
+        DrawSmallButton(g, fRect, "Ordner", false);
+        Hit(fRect, () => CrispSuiteService.OpenFolder(app));
+
+        var dRect = new Rectangle(rightCol, row2Y, btnW, btnH);
         if (!app.Info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase))
         {
-            var dRect = new Rectangle(header.Right - 24 - 140, header.Y + 66, 140, 30);
-            DrawDangerButton(g, dRect, "Deinstallieren"); Hit(dRect, () => UninstallApp(app));
+            DrawDangerButton(g, dRect, "Deinstallieren");
+            Hit(dRect, () => UninstallApp(app));
+        }
+        else
+        {
+            DrawSmallButton(g, dRect, "Einstellungen", false);
+            Hit(dRect, () => { _view = "settings"; _scrollY = 0; Invalidate(); });
         }
         y += 136;
 
@@ -728,7 +783,7 @@ public sealed class MainForm : Form
 
         int gap = 16;
         int cardW = (ClientSize.Width - Pad * 2 - gap) / 2;
-        int cardH = 168;
+        int cardH = 196;
         for (int i = 0; i < list.Count; i++)
         {
             int col = i % 2; int row = i / 2;
@@ -736,7 +791,7 @@ public sealed class MainForm : Form
             DrawPluginCard(g, r, list[i]);
         }
         int rows = (int)Math.Ceiling(list.Count / 2.0);
-        y += Math.Max(60, rows * (cardH + gap)) + 10;
+        y += Math.Max(60, rows * (cardH + gap)) + 24;
         if (list.Count == 0)
         {
             using var f = new Font("Segoe UI", 10f); g.DrawString("Keine Plugins gefunden.", f, new SolidBrush(t.Muted), Pad, y - 40);
@@ -751,13 +806,14 @@ public sealed class MainForm : Form
         bool hovered = _hover?.tag == plugin && _hover?.kind == "plugin";
         using (var b = new SolidBrush(hovered ? t.SurfaceHover : t.Surface)) FillRound(g, b, r, 16);
         using (var p = new Pen(plugin.IsInstalled ? Color.FromArgb(140, t.Success) : t.Border, plugin.IsInstalled ? 1.5f : 1f)) DrawRound(g, p, r, 16);
-        // Hit background for hover only (no action)
         // target badge
-        var badgeRect = new Rectangle(r.X + 16, r.Y + 14, (int)g.MeasureString(plugin.TargetApp, new Font("Segoe UI", 8.5f)).Width + 16, 22);
+        using var badgeFont = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        using var smallFont = new Font("Segoe UI", 8.5f);
+        var badgeRect = new Rectangle(r.X + 16, r.Y + 14, (int)g.MeasureString(plugin.TargetApp, smallFont).Width + 16, 22);
         using (var bb = new SolidBrush(Color.FromArgb(30, accent))) FillRound(g, bb, badgeRect, 6);
-        using (var bf = new Font("Segoe UI", 8.5f, FontStyle.Bold)) g.DrawString(plugin.TargetApp, bf, new SolidBrush(accent), badgeRect.X + 8, badgeRect.Y + 3);
+        g.DrawString(plugin.TargetApp, badgeFont, new SolidBrush(accent), badgeRect.X + 8, badgeRect.Y + 3);
         // category
-        using (var cf = new Font("Segoe UI", 8.5f)) g.DrawString(plugin.Category, cf, new SolidBrush(t.Muted), badgeRect.Right + 10, r.Y + 17);
+        g.DrawString(plugin.Category, smallFont, new SolidBrush(t.Muted), badgeRect.Right + 10, r.Y + 17);
         if (plugin.IsInstalled)
         {
             using var sf = new Font("Segoe UI", 8.5f, FontStyle.Bold);
@@ -767,25 +823,25 @@ public sealed class MainForm : Form
         }
 
         using (var nf = new Font("Segoe UI Semibold", 13f)) g.DrawString(plugin.Name, nf, new SolidBrush(t.Text), r.X + 16, r.Y + 44);
-        using (var df = new Font("Segoe UI", 9f)) g.DrawString(plugin.Description, df, new SolidBrush(t.Text2), new RectangleF(r.X + 16, r.Y + 72, r.Width - 32, 44));
-        using (var mf = new Font("Segoe UI", 8.5f)) g.DrawString($"von {plugin.Author}  ·  v{plugin.Version}  ·  {plugin.EntryType}", mf, new SolidBrush(t.Muted), r.X + 16, r.Y + 118);
+        using (var df = new Font("Segoe UI", 9f)) g.DrawString(plugin.Description, df, new SolidBrush(t.Text2), new RectangleF(r.X + 16, r.Y + 70, r.Width - 32, 36));
+        using (var mf = new Font("Segoe UI", 8.5f)) g.DrawString($"von {plugin.Author}  ·  v{plugin.Version}  ·  {plugin.EntryType}", mf, new SolidBrush(t.Muted), r.X + 16, r.Y + 112);
 
-        int by = r.Bottom - 42;
+        int by = r.Y + 142;
         if (!plugin.IsInstalled)
         {
-            var installR = new Rectangle(r.X + 16, by, 120, 30);
+            var installR = new Rectangle(r.X + 16, by, 120, 34);
             DrawAccentButton(g, installR, "Installieren", accent);
             Hit(installR, () => InstallPlugin(plugin));
         }
         else
         {
-            var cfg = new Rectangle(r.X + 16, by, 110, 30);
+            var cfg = new Rectangle(r.X + 16, by, 110, 34);
             DrawSmallButton(g, cfg, "Konfigurieren", false);
             Hit(cfg, () => ConfigurePlugin(plugin));
-            var exp = new Rectangle(cfg.Right + 8, by, 100, 30);
+            var exp = new Rectangle(cfg.Right + 8, by, 100, 34);
             DrawSmallButton(g, exp, "Exportieren", false);
             Hit(exp, () => ExportPlugin(plugin));
-            var rem = new Rectangle(exp.Right + 8, by, 90, 30);
+            var rem = new Rectangle(exp.Right + 8, by, 90, 34);
             DrawDangerButton(g, rem, "Entfernen");
             Hit(rem, () => RemovePlugin(plugin));
         }
@@ -851,11 +907,11 @@ public sealed class MainForm : Form
             tx += w + 8;
         }
         fy += 40;
-        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Beschreibung & Anwendungsfall", "desc", 54);
-        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Script / Payload (JSON)", "payload", 92);
+        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Beschreibung & Anwendungsfall", "desc", 48);
+        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Script / Payload (JSON)", "payload", 68);
 
-        // actions
-        int ay = formBox.Bottom - 52;
+        // actions (min 16px gap from last field)
+        int ay = Math.Max(fy + 16, formBox.Bottom - 52);
         var testBtn = new Rectangle(leftX + 18, ay, 160, 34);
         DrawAccentButton(g, testBtn, "Lokal installieren & testen", t.Accent);
         Hit(testBtn, InstallLocalPlugin);
@@ -914,7 +970,7 @@ public sealed class MainForm : Form
         using (var f = new Font(key == "payload" ? "Consolas" : "Segoe UI", 9f))
             g.DrawString(display, f, new SolidBrush(t.Text), new RectangleF(box.X + 10, box.Y + 7, box.Width - 20, box.Height - 10));
         Hit(box, () => { _activeField = key; _searchFocused = false; Invalidate(); }, "field", key);
-        return y + 18 + height + 10;
+        return y + 18 + height + 8;
     }
     private int DrawSettings(Graphics g, int y)
     {
@@ -922,7 +978,7 @@ public sealed class MainForm : Form
         using (var f = new Font("Segoe UI Semibold", 22f)) g.DrawString("Einstellungen", f, new SolidBrush(t.Text), Pad, y);
         y += 44;
 
-        var box = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, 420);
+        var box = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, 360);
         using (var b = new SolidBrush(t.Surface)) FillRound(g, b, box, 16);
         using (var p = new Pen(t.Border)) DrawRound(g, p, box, 16);
 
@@ -937,16 +993,34 @@ public sealed class MainForm : Form
         var upd = new Rectangle(Pad + 20, yy, 180, 32); DrawSmallButton(g, upd, "Nach Updates suchen", false); Hit(upd, () => _ = CheckForUpdatesAsync(false));
         var plug = new Rectangle(upd.Right + 10, yy, 160, 32); DrawSmallButton(g, plug, "Plugin-Ordner öffnen", false); Hit(plug, OpenPluginFolder);
         var uni = new Rectangle(plug.Right + 10, yy, 170, 32); DrawDangerButton(g, uni, "CrispLauncher deinstallieren"); Hit(uni, ConfirmUninstallLauncher);
-        yy += 54;
 
-        using (var f = new Font("Segoe UI Semibold", 12f)) g.DrawString("Pfade & Live-Status", f, new SolidBrush(t.Text), Pad + 20, yy); yy += 30;
-        var active = PluginService.LoadRegistry().Count(p => p.IsEnabled);
-        var lines = $"Aktive Plugins: %AppData%\\CrispSuite\\active-plugins.json ({active} aktiv)\nPlugin-Ordner: %AppData%\\CrispSuite\\plugins\\\nLauncher-Einstellungen: %AppData%\\CrispLauncher\\settings.json\nTheme-Override: %AppData%\\CrispSuite\\theme.json";
-        using (var f = new Font("Segoe UI", 9f)) g.DrawString(lines, f, new SolidBrush(t.Text2), new RectangleF(Pad + 20, yy, box.Width - 40, 100));
+        // Paths & live status card
+        int pathsY = box.Bottom + 16;
+        var pathsBox = new Rectangle(Pad, pathsY, ClientSize.Width - Pad * 2, 160);
+        using (var b2 = new SolidBrush(t.Surface)) FillRound(g, b2, pathsBox, 16);
+        using (var p2 = new Pen(t.Border)) DrawRound(g, p2, pathsBox, 16);
+        int ly = pathsY + 18;
+        using (var f = new Font("Segoe UI Semibold", 12f)) g.DrawString("Pfade & Live-Status", f, new SolidBrush(t.Text), Pad + 20, ly); ly += 32;
+        var activeCount = PluginService.LoadRegistry().Count(p => p.IsEnabled);
+        string[] statusLines = new[]
+        {
+            $"Aktive Plugins: %AppData%\\CrispSuite\\active-plugins.json ({activeCount} aktiv)",
+            "Plugin-Ordner: %AppData%\\CrispSuite\\plugins\\",
+            "Launcher-Einstellungen: %AppData%\\CrispLauncher\\settings.json",
+            "Theme-Override: %AppData%\\CrispSuite\\theme.json"
+        };
+        using (var f = new Font("Segoe UI", 9f))
+        {
+            foreach (var line in statusLines)
+            {
+                g.DrawString(line, f, new SolidBrush(t.Text2), Pad + 20, ly);
+                ly += 22; // fixed line spacing
+            }
+        }
 
         // version note
-        using (var f = new Font("Segoe UI", 9f)) g.DrawString($"CrispLauncher v{UpdateManager.CurrentVersion}  ·  Native WinForms  ·  Single-File  ·  < 30 MB RAM Ziel", f, new SolidBrush(t.Muted), Pad + 20, box.Bottom - 34);
-        return y + box.Height + 20;
+        using (var fv = new Font("Segoe UI", 9f)) g.DrawString($"CrispLauncher v{UpdateManager.CurrentVersion}  ·  Native WinForms  ·  Single-File  ·  < 30 MB RAM Ziel", fv, new SolidBrush(t.Muted), Pad + 20, pathsBox.Bottom - 28);
+        return pathsBox.Bottom + 20;
     }
 
     private int ToggleRow(Graphics g, string label, bool value, int x, int y, Action<bool> onToggle)
@@ -1227,5 +1301,6 @@ public sealed class MainForm : Form
 }
 
 public sealed record FeatureCard(string Icon, string Title, string Text);
+
 
 

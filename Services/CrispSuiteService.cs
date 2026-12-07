@@ -63,7 +63,7 @@ public static class CrispSuiteService
         {
             var procs = Process.GetProcessesByName(name);
             if (procs.Length == 0) return (false, 0);
-            long ram = procs.Sum(p => { try { return p.WorkingSet64; } catch { return 0; } });
+            long ram = procs.Sum(p => { try { return p.PrivateMemorySize64; } catch { return 0; } });
             foreach (var p in procs) p.Dispose();
             return (true, ram);
         }
