@@ -559,9 +559,13 @@ public sealed class MainForm : Form
             try
             {
                 var bmp = app.IconBitmap;
-                if (iconRect.Width > 0 && iconRect.Height > 0 && bmp.Width > 0) g.DrawImage(bmp, iconRect);
+                if (iconRect.Width > 0 && iconRect.Height > 0 && bmp.Width > 0 && bmp.Height > 0)
+                    g.DrawImage(bmp, iconRect, new Rectangle(0, 0, bmp.Width, bmp.Height), GraphicsUnit.Pixel);
             }
-            catch { /* skip broken frame; keep bitmap for next paint */ }
+            catch
+            {
+                try { g.DrawIcon(SystemIcons.Application, iconRect); } catch { }
+            }
         }
         else
         {
@@ -661,9 +665,13 @@ public sealed class MainForm : Form
             try
             {
                 var bmp = app.IconBitmap;
-                if (ir.Width > 0 && ir.Height > 0 && bmp.Width > 0) g.DrawImage(bmp, ir);
+                if (ir.Width > 0 && ir.Height > 0 && bmp.Width > 0 && bmp.Height > 0)
+                    g.DrawImage(bmp, ir, new Rectangle(0, 0, bmp.Width, bmp.Height), GraphicsUnit.Pixel);
             }
-            catch { /* skip broken frame; keep bitmap for next paint */ }
+            catch
+            {
+                try { using var icon = System.Drawing.Icon.ExtractAssociatedIcon(app.InstalledPath ?? ""); if (icon != null) g.DrawIcon(icon, ir); } catch { }
+            }
         }
         else { using var f = new Font("Segoe UI Semibold", 22f); var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }; g.DrawString(app.Info.Name[..1], f, new SolidBrush(t.Text2), iconRect, sf); }
 
