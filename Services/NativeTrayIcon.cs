@@ -1,17 +1,11 @@
+using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Interop;
 
 namespace CrispLauncher.Services;
 
-/// <summary>
-/// Minimal native Win32 tray icon using Shell_NotifyIcon + TrackPopupMenuEx.
-/// </summary>
 public sealed class NativeTrayIcon : IDisposable
 {
-    private readonly Window _owner;
-    private readonly HwndSource _source;
-    private readonly IntPtr _hwnd;
+    private readonly TrayWindow _window;
     private NOTIFYICONDATA _nid;
     private bool _added;
     private readonly uint _taskbarRestart;
@@ -21,33 +15,20 @@ public sealed class NativeTrayIcon : IDisposable
     public event EventHandler? UpdateRequested;
     public event EventHandler? ExitRequested;
 
-    public NativeTrayIcon(Window owner, string tooltip)
+    public NativeTrayIcon(string tooltip)
     {
-        _owner = owner;
-        var p = new HwndSourceParameters("CrispLauncherTraySink")
-        {
-            Width = 0,
-            Height = 0,
-            PositionX = 0,
-            PositionY = 0,
-            WindowStyle = unchecked((int)0x80000000) // WS_POPUP
-        };
-        _source = new HwndSource(p);
-        _source.AddHook(WndProc);
-        _hwnd = _source.Handle;
+        _window = new TrayWindow(this);
         _taskbarRestart = RegisterWindowMessage("TaskbarCreated");
-
         _nid = new NOTIFYICONDATA
         {
             cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
-            hWnd = _hwnd,
+            hWnd = _window.Handle,
             uID = 1,
             uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage = WM_TRAY,
-            szTip = tooltip
+            szTip = tooltip.Length > 127 ? tooltip[..127] : tooltip,
+            hIcon = LoadAppIcon()
         };
-
-        _nid.hIcon = LoadAppIcon();
         _added = Shell_NotifyIcon(NIM_ADD, ref _nid);
     }
 
@@ -56,38 +37,28 @@ public sealed class NativeTrayIcon : IDisposable
         try
         {
             var exe = Environment.ProcessPath;
-            if (!string.IsNullOrWhiteSpace(exe))
+            if (!string.IsNullOrWhiteSpace(exe) && File.Exists(exe))
             {
-                var icon = System.Drawing.Icon.ExtractAssociatedIcon(exe);
+                using var icon = Icon.ExtractAssociatedIcon(exe);
                 if (icon is not null) return icon.Handle;
             }
         }
         catch { }
-        return LoadIcon(IntPtr.Zero, (IntPtr)32512); // IDI_APPLICATION
+        return LoadIcon(IntPtr.Zero, (IntPtr)32512);
     }
 
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    internal void HandleMessage(int msg, IntPtr lParam)
     {
         if (msg == WM_TRAY)
         {
             int ev = lParam.ToInt32();
-            if (ev == WM_LBUTTONDBLCLK)
-            {
-                OpenRequested?.Invoke(this, EventArgs.Empty);
-                handled = true;
-            }
-            else if (ev == WM_RBUTTONUP || ev == WM_CONTEXTMENU)
-            {
-                ShowMenu();
-                handled = true;
-            }
+            if (ev == WM_LBUTTONDBLCLK) OpenRequested?.Invoke(this, EventArgs.Empty);
+            else if (ev == WM_RBUTTONUP || ev == WM_CONTEXTMENU) ShowMenu();
         }
         else if (_taskbarRestart != 0 && msg == (int)_taskbarRestart)
         {
-            // Explorer restarted; re-add icon
             Shell_NotifyIcon(NIM_ADD, ref _nid);
         }
-        return IntPtr.Zero;
     }
 
     private void ShowMenu()
@@ -99,12 +70,10 @@ public sealed class NativeTrayIcon : IDisposable
         AppendMenu(menu, MF_STRING, CMD_UPDATE, "Nach Updates suchen");
         AppendMenu(menu, MF_SEPARATOR, 0, string.Empty);
         AppendMenu(menu, MF_STRING, CMD_EXIT, "Beenden");
-
-        SetForegroundWindow(_hwnd);
-        var cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, pt.X, pt.Y, _hwnd, IntPtr.Zero);
+        SetForegroundWindow(_window.Handle);
+        var cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, pt.X, pt.Y, _window.Handle, IntPtr.Zero);
         DestroyMenu(menu);
-        PostMessage(_hwnd, 0x0000, IntPtr.Zero, IntPtr.Zero); // dismiss
-
+        PostMessage(_window.Handle, 0x0000, IntPtr.Zero, IntPtr.Zero);
         switch (cmd)
         {
             case CMD_OPEN: OpenRequested?.Invoke(this, EventArgs.Empty); break;
@@ -116,13 +85,23 @@ public sealed class NativeTrayIcon : IDisposable
 
     public void Dispose()
     {
-        if (_added)
+        if (_added) { Shell_NotifyIcon(NIM_DELETE, ref _nid); _added = false; }
+        _window.DestroyHandle();
+    }
+
+    private sealed class TrayWindow : NativeWindow
+    {
+        private readonly NativeTrayIcon _owner;
+        public TrayWindow(NativeTrayIcon owner)
         {
-            Shell_NotifyIcon(NIM_DELETE, ref _nid);
-            _added = false;
+            _owner = owner;
+            CreateHandle(new CreateParams());
         }
-        _source.RemoveHook(WndProc);
-        _source.Dispose();
+        protected override void WndProc(ref Message m)
+        {
+            _owner.HandleMessage(m.Msg, m.LParam);
+            base.WndProc(ref m);
+        }
     }
 
     private const int WM_TRAY = 0x8000 + 1;
@@ -156,13 +135,8 @@ public sealed class NativeTrayIcon : IDisposable
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
         public string szTip;
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT { public int X; public int Y; }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern bool Shell_NotifyIcon(int dwMessage, ref NOTIFYICONDATA lpData);
-
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X; public int Y; }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern bool Shell_NotifyIcon(int dwMessage, ref NOTIFYICONDATA lpData);
     [DllImport("user32.dll")] private static extern IntPtr CreatePopupMenu();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool AppendMenu(IntPtr hMenu, uint uFlags, uint uIDNewItem, string lpNewItem);
     [DllImport("user32.dll")] private static extern int TrackPopupMenuEx(IntPtr hMenu, uint uFlags, int x, int y, IntPtr hwnd, IntPtr lptpm);
@@ -173,3 +147,4 @@ public sealed class NativeTrayIcon : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string lpString);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadIcon(IntPtr hInstance, IntPtr lpIconName);
 }
+

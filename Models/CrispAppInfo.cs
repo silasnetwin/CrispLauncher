@@ -1,4 +1,4 @@
-using System.Windows.Media;
+using System.Drawing;
 
 namespace CrispLauncher.Models;
 
@@ -23,7 +23,8 @@ public sealed class CrispAppEntry
     public bool UpdateAvailable { get; set; }
     public bool IsRunning { get; set; }
     public long WorkingSetBytes { get; set; }
-    public ImageSource? Icon { get; set; }
+    public Bitmap? IconBitmap { get; set; }
+    public Icon? AppIcon { get; set; }
     public DateTime? LastLaunched { get; set; }
 
     public string StatusText => !IsInstalled ? "Nicht installiert" : (IsRunning ? $"Aktiv · {RamText}" : "Installiert");

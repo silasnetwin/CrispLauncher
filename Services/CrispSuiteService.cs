@@ -1,12 +1,11 @@
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using CrispLauncher.Models;
 
 namespace CrispLauncher.Services;
@@ -28,6 +27,7 @@ public static class CrispSuiteService
         {
             var path = FindInstalledPath(info.Name);
             var (running, ram) = GetProcessStats(info.Name);
+            var bmp = LoadHighResIcon(path, 256);
             list.Add(new CrispAppEntry
             {
                 Info = info,
@@ -36,7 +36,7 @@ public static class CrispSuiteService
                 InstalledVersion = path is not null ? TryGetVersion(path) : null,
                 IsRunning = running,
                 WorkingSetBytes = ram,
-                Icon = LoadIcon(path)
+                IconBitmap = bmp
             });
         }
         return list;
@@ -51,10 +51,7 @@ public static class CrispSuiteService
                 var latest = await GetLatestVersionAsync(app.Info.GitHubRepo, ct);
                 if (string.IsNullOrWhiteSpace(latest)) continue;
                 app.LatestVersion = latest;
-                if (!string.IsNullOrWhiteSpace(app.InstalledVersion))
-                    app.UpdateAvailable = IsNewer(latest, app.InstalledVersion);
-                else
-                    app.UpdateAvailable = false;
+                app.UpdateAvailable = !string.IsNullOrWhiteSpace(app.InstalledVersion) && IsNewer(latest, app.InstalledVersion);
             }
             catch { }
         }
@@ -78,12 +75,13 @@ public static class CrispSuiteService
         var exe = name + ".exe";
         var candidates = new[]
         {
+            Environment.ProcessPath is not null && Path.GetFileNameWithoutExtension(Environment.ProcessPath).Equals(name, StringComparison.OrdinalIgnoreCase) ? Environment.ProcessPath : null,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), name, exe),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name, exe),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", name, exe),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), name, exe),
         };
-        foreach (var c in candidates) if (File.Exists(c)) return c;
+        foreach (var c in candidates) if (!string.IsNullOrWhiteSpace(c) && File.Exists(c)) return c;
         foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu) })
         {
             var lnk = Path.Combine(root, "Programs", name + ".lnk");
@@ -139,7 +137,7 @@ public static class CrispSuiteService
 
         if (!info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase))
         {
-            try { foreach (var p in Process.GetProcessesByName(info.Name)) { try { p.Kill(); p.WaitForExit(2000); } catch { } } } catch { }
+            try { foreach (var p in Process.GetProcessesByName(info.Name)) { try { p.Kill(); p.WaitForExit(2000); } catch { } p.Dispose(); } } catch { }
         }
         if (File.Exists(targetExe)) File.Delete(targetExe);
         File.Move(newExe, targetExe);
@@ -183,10 +181,11 @@ public static class CrispSuiteService
             var body = doc.RootElement.TryGetProperty("body", out var b) ? b.GetString() : null;
             if (string.IsNullOrWhiteSpace(body)) return null;
             body = body.Replace("\r", "").Trim();
-            return body.Length > 1200 ? body[..1200] + "\n..." : body;
+            return body.Length > 1600 ? body[..1600] + "\n..." : body;
         }
         catch { return null; }
     }
+
     public static async Task<string?> GetLatestVersionAsync(string repo, CancellationToken ct = default)
     {
         using var http = new HttpClient();
@@ -204,7 +203,7 @@ public static class CrispSuiteService
     {
         if (app.Info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("CrispLauncher kann über Einstellungen deinstalliert werden.");
-        try { foreach (var p in Process.GetProcessesByName(app.Info.Name)) { try { p.Kill(); } catch { } } } catch { }
+        try { foreach (var p in Process.GetProcessesByName(app.Info.Name)) { try { p.Kill(); p.WaitForExit(1500); } catch { } p.Dispose(); } } catch { }
         if (!string.IsNullOrWhiteSpace(app.InstalledPath))
         {
             try { if (File.Exists(app.InstalledPath)) File.Delete(app.InstalledPath); } catch { }
@@ -215,16 +214,73 @@ public static class CrispSuiteService
         try { if (File.Exists(shortcut)) File.Delete(shortcut); } catch { }
     }
 
-    private static ImageSource? LoadIcon(string? path)
+    public static Bitmap? LoadHighResIcon(string? path, int size)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
-            using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
+            // Try SHGetImageList jumbo (256)
+            var shinfo = new SHFILEINFO();
+            var flags = SHGFI_SYSICONINDEX;
+            var hr = SHGetFileInfo(path, 0, ref shinfo, (uint)Marshal.SizeOf(shinfo), flags);
+            if (hr != IntPtr.Zero)
+            {
+                var iid = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"); // IImageList
+                int imageListSize = size >= 256 ? SHIL_JUMBO : SHIL_EXTRALARGE;
+                if (SHGetImageList(imageListSize, ref iid, out var ppv) == 0 && ppv != IntPtr.Zero)
+                {
+                    try
+                    {
+                        var vtable = Marshal.ReadIntPtr(ppv);
+                        // IImageList::GetIcon is index 10 (0-based) in vtable? Actually: QueryInterface,AddRef,Release,Draw,ReplaceIcon,Add,Replace,Remove,GetIcon,...
+                        // IUnknown(3) + Draw(1)+ReplaceIcon(1)+Add(1)+Replace(1)+Remove(1)+GetIcon(1) => GetIcon is 10th (index 9)
+                        var getIconPtr = Marshal.ReadIntPtr(vtable, IntPtr.Size * 10);
+                        var getIcon = Marshal.GetDelegateForFunctionPointer<ImageListGetIcon>(getIconPtr);
+                        int hIcon = 0;
+                        // ILD_TRANSPARENT = 1
+                        if (getIcon(ppv, shinfo.iIcon, 1, out hIcon) == 0 && hIcon != 0)
+                        {
+                            using var icon = Icon.FromHandle((IntPtr)hIcon);
+                            var bmp = icon.ToBitmap();
+                            DestroyIcon((IntPtr)hIcon);
+                            // ensure requested size
+                            if (bmp.Width != size)
+                            {
+                                var scaled = new Bitmap(size, size);
+                                using (var g = Graphics.FromImage(scaled))
+                                {
+                                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                                    g.Clear(Color.Transparent);
+                                    g.DrawImage(bmp, 0, 0, size, size);
+                                }
+                                bmp.Dispose();
+                                return scaled;
+                            }
+                            return bmp;
+                        }
+                    }
+                    finally { Marshal.Release(ppv); }
+                }
+            }
+        }
+        catch { }
+        // fallback
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+            using var icon = Icon.ExtractAssociatedIcon(path);
             if (icon is null) return null;
-            var src = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-            src.Freeze();
-            return src;
+            var bmp = new Bitmap(size, size);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                g.DrawIcon(icon, new Rectangle(0, 0, size, size));
+            }
+            return bmp;
         }
         catch { return null; }
     }
@@ -271,9 +327,18 @@ public static class CrispSuiteService
                 if (shortcut is null) return null;
                 return shortcut.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, shortcut, null) as string;
             }
-            finally { if (System.Runtime.InteropServices.Marshal.IsComObject(shell)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
+            finally { if (Marshal.IsComObject(shell)) Marshal.FinalReleaseComObject(shell); }
         }
         catch { return null; }
     }
-}
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct SHFILEINFO { public IntPtr hIcon; public int iIcon; public uint dwAttributes; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szDisplayName; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName; }
+    private const uint SHGFI_SYSICONINDEX = 0x000004000;
+    private const int SHIL_JUMBO = 0x4; // 256
+    private const int SHIL_EXTRALARGE = 0x2; // 48
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
+    [DllImport("shell32.dll", EntryPoint = "#727")] private static extern int SHGetImageList(int iImageList, ref Guid riid, out IntPtr ppvObj);
+    [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr hIcon);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ImageListGetIcon(IntPtr self, int i, int flags, out int picon);
+}
