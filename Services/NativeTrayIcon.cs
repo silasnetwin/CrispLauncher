@@ -9,6 +9,7 @@ public sealed class NativeTrayIcon : IDisposable
     private NOTIFYICONDATA _nid;
     private bool _added;
     private readonly uint _taskbarRestart;
+    private Icon? _icon;
 
     public event EventHandler? OpenRequested;
     public event EventHandler? SettingsRequested;
@@ -19,6 +20,7 @@ public sealed class NativeTrayIcon : IDisposable
     {
         _window = new TrayWindow(this);
         _taskbarRestart = RegisterWindowMessage("TaskbarCreated");
+        _icon = LoadAppIcon();
         _nid = new NOTIFYICONDATA
         {
             cbSize = Marshal.SizeOf<NOTIFYICONDATA>(),
@@ -27,24 +29,26 @@ public sealed class NativeTrayIcon : IDisposable
             uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage = WM_TRAY,
             szTip = tooltip.Length > 127 ? tooltip[..127] : tooltip,
-            hIcon = LoadAppIcon()
+            hIcon = _icon?.Handle ?? SystemIcons.Application.Handle
         };
         _added = Shell_NotifyIcon(NIM_ADD, ref _nid);
     }
 
-    private static IntPtr LoadAppIcon()
+    private static Icon? LoadAppIcon()
     {
         try
         {
             var exe = Environment.ProcessPath;
             if (!string.IsNullOrWhiteSpace(exe) && File.Exists(exe))
             {
-                using var icon = Icon.ExtractAssociatedIcon(exe);
-                if (icon is not null) return icon.Handle;
+                using var extracted = Icon.ExtractAssociatedIcon(exe);
+                if (extracted is not null)
+                    return new Icon(extracted, SystemInformation.SmallIconSize);
             }
         }
         catch { }
-        return LoadIcon(IntPtr.Zero, (IntPtr)32512);
+        try { return (Icon)SystemIcons.Application.Clone(); } catch { }
+        return null;
     }
 
     internal void HandleMessage(int msg, IntPtr lParam)
@@ -87,6 +91,8 @@ public sealed class NativeTrayIcon : IDisposable
     {
         if (_added) { Shell_NotifyIcon(NIM_DELETE, ref _nid); _added = false; }
         _window.DestroyHandle();
+        _icon?.Dispose();
+        _icon = null;
     }
 
     private sealed class TrayWindow : NativeWindow
