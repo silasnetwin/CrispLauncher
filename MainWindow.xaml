@@ -4,30 +4,25 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="CrispLauncher"
-        Width="1480" Height="920"
-        MinWidth="1100" MinHeight="700"
-        Background="{DynamicResource Bg}"
-        Foreground="{DynamicResource TextPrimary}"
-        WindowStartupLocation="CenterScreen"
-        Loaded="Window_Loaded">
+        Title="CrispLauncher" Width="1500" Height="940" MinWidth="1180" MinHeight="720"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource TextPrimary}"
+        WindowStartupLocation="CenterScreen" Loaded="Window_Loaded">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-
-        <Style x:Key="NavTabButton" TargetType="Button">
+        <Style x:Key="NavBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="14,10"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
-            <Setter Property="FontSize" Value="15"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="FontSize" Value="14"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -39,39 +34,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <Style x:Key="FilterChip" TargetType="ToggleButton">
-            <Setter Property="Background" Value="{DynamicResource ChipBg}"/>
-            <Setter Property="Foreground" Value="{DynamicResource ChipText}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,8"/>
-            <Setter Property="Margin" Value="0,0,8,0"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceHover}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderHover}"/>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="GhostButton" TargetType="Button">
+        <Style x:Key="ActionBtn" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource Surface}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
@@ -95,24 +58,34 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <Style x:Key="IconButton" TargetType="Button">
-            <Setter Property="Background" Value="#66000000"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Width" Value="32"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="FontSize" Value="15"/>
+        <Style x:Key="PrimaryBtn" TargetType="Button" BasedOn="{StaticResource ActionBtn}">
+            <Setter Property="Background" Value="{DynamicResource Accent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Chip" TargetType="ToggleButton">
+            <Setter Property="Background" Value="{DynamicResource ChipBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ChipText}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="16">
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#99000000"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -121,275 +94,227 @@
         </Style>
     </Window.Resources>
 
-    <Grid Background="{DynamicResource Bg}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-        <!-- Top navigation -->
-        <Border Grid.Row="0" Padding="28,20,28,10" Background="{DynamicResource Bg}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="42" Height="42" CornerRadius="12" Margin="0,0,14,0">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#0F2740" Offset="0"/>
-                                <GradientStop Color="#07131F" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.Background>
-                        <Border BorderBrush="#284B6A" BorderThickness="1" CornerRadius="12">
-                            <Grid Margin="7">
-                                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                <Border Grid.Row="0" Grid.Column="0" Margin="1" CornerRadius="4" Background="#1E6FA3"/>
-                                <Border Grid.Row="0" Grid.Column="1" Margin="1" CornerRadius="4" Background="#2DA8FF"/>
-                                <Border Grid.Row="1" Grid.Column="0" Margin="1" CornerRadius="4" Background="#163F5C"/>
-                                <Border Grid.Row="1" Grid.Column="1" Margin="1" CornerRadius="4" Background="#4CC9F0"/>
-                                <Path Grid.RowSpan="2" Grid.ColumnSpan="2" Data="M 0,0 L 6,4 L 0,8 Z" Fill="White" Stretch="Uniform" Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="4,2,0,0"/>
-                            </Grid>
+        <Border Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" Padding="18,24">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top">
+                    <StackPanel Orientation="Horizontal" Margin="6,0,0,22">
+                        <Border Width="38" Height="38" CornerRadius="11" Margin="0,0,12,0">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#0F2740" Offset="0"/>
+                                    <GradientStop Color="#07131F" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Border BorderBrush="#284B6A" BorderThickness="1" CornerRadius="11">
+                                <Grid Margin="6">
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Border Grid.Row="0" Grid.Column="0" Margin="1" CornerRadius="3" Background="#1E6FA3"/>
+                                    <Border Grid.Row="0" Grid.Column="1" Margin="1" CornerRadius="3" Background="#2DA8FF"/>
+                                    <Border Grid.Row="1" Grid.Column="0" Margin="1" CornerRadius="3" Background="#163F5C"/>
+                                    <Border Grid.Row="1" Grid.Column="1" Margin="1" CornerRadius="3" Background="#4CC9F0"/>
+                                </Grid>
+                            </Border>
                         </Border>
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="CrispLauncher" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="Deine Spiele &amp; Apps. Ein Launcher." FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="CrispLauncher" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock x:Name="VersionText" Text="v2.0.0" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
                     </StackPanel>
+
+                    <Button x:Name="NavSuite" Style="{StaticResource NavBtn}" Click="NavSuite_Click"><TextBlock Text="Meine CrispSuite"/></Button>
+                    <Button x:Name="NavMarketplace" Style="{StaticResource NavBtn}" Click="NavMarketplace_Click"><TextBlock Text="Crisp Marketplace"/></Button>
+                    <Button x:Name="NavSubmit" Style="{StaticResource NavBtn}" Click="NavSubmit_Click"><TextBlock Text="Plugin einreichen"/></Button>
+                    <Button x:Name="NavSettings" Style="{StaticResource NavBtn}" Click="NavSettings_Click"><TextBlock Text="Einstellungen"/></Button>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="40,0,0,0">
-                    <Button x:Name="TabLibrary" Style="{StaticResource NavTabButton}" Content="Bibliothek" Click="TabLibrary_Click"/>
-                    <Button x:Name="TabFavorites" Style="{StaticResource NavTabButton}" Content="Favoriten" Click="TabFavorites_Click"/>
-                    <Button x:Name="TabCrispSuite" Style="{StaticResource NavTabButton}" Content="CrispSuite" Click="TabCrispSuite_Click"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource GhostButton}" Content="Einstellungen" Click="Settings_Click"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <!-- Filter bar -->
-        <Border Grid.Row="1" Padding="28,6,28,14" Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
-            <DockPanel LastChildFill="False">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <ToggleButton x:Name="FilterAll" Style="{StaticResource FilterChip}" Content="Alle" IsChecked="True" Click="Filter_Click"/>
-                    <ToggleButton x:Name="FilterGames" Style="{StaticResource FilterChip}" Content="Spiele" Click="Filter_Click"/>
-                    <ToggleButton x:Name="FilterApps" Style="{StaticResource FilterChip}" Content="Apps" Click="Filter_Click"/>
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <TextBlock Text="Sortierung" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="13"/>
-                    <ComboBox x:Name="SortCombo" Width="190" Height="40" SelectionChanged="SortCombo_SelectionChanged"
-                              Background="{DynamicResource Surface}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Padding="10,6" FontSize="13">
-                        <ComboBoxItem Content="Zuletzt gespielt" Tag="Recent" IsSelected="True"/>
-                        <ComboBoxItem Content="Alphabetisch" Tag="Alphabetical"/>
-                        <ComboBoxItem Content="Plattform" Tag="Platform"/>
-                    </ComboBox>
-                </StackPanel>
-
-                <Border DockPanel.Dock="Right" Width="340" Margin="0,0,16,0" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputBorder}" BorderThickness="1" CornerRadius="10" Height="40">
-                    <Grid Margin="12,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBox x:Name="SearchBox" Grid.Column="1" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"
-                                 VerticalContentAlignment="Center" FontSize="13" TextChanged="SearchBox_TextChanged"/>
-                        <TextBlock x:Name="SearchPlaceholder" Grid.Column="1" Text="Bibliothek durchsuchen" Foreground="{DynamicResource TextMuted}" FontSize="13"
-                                   VerticalAlignment="Center" IsHitTestVisible="False" Margin="2,0,0,0"/>
-                    </Grid>
+                <Border DockPanel.Dock="Bottom" VerticalAlignment="Bottom" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,18,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Suite-Status" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock x:Name="SuiteStatusText" Text="0 von 4 Crisp-Apps aktiv" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,10" TextWrapping="Wrap"/>
+                        <Button Style="{StaticResource ActionBtn}" Content="Alle Apps prüfen" Click="RefreshSuite_Click"/>
+                    </StackPanel>
                 </Border>
             </DockPanel>
         </Border>
-        <!-- Content -->
-        <Grid Grid.Row="2" Margin="28,18,28,10">
-            <ScrollViewer x:Name="ContentScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel>
-                    <!-- Quick Launch / Schnelleinstieg -->
-                    <StackPanel x:Name="QuickLaunchPanel" Visibility="Collapsed" Margin="4,0,4,18">
-                        <TextBlock Text="Schnelleinstieg" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10"/>
-                        <ItemsControl x:Name="QuickLaunchItems">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Click="Card_Click" Tag="{Binding}" Margin="0,0,10,0" Cursor="Hand" Background="Transparent" BorderThickness="0">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="QCard" Width="240" Height="64" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="10">
-                                                    <Grid Margin="8">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="44"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <Border CornerRadius="8" ClipToBounds="True" Background="{DynamicResource Bg3}">
-                                                            <Image Source="{Binding CoverImage}" Stretch="UniformToFill"/>
-                                                        </Border>
-                                                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="QCard" Property="Background" Value="{DynamicResource SurfaceHover}"/>
-                                                        <Setter TargetName="QCard" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+
+        <Grid Grid.Column="1" Margin="28,24,28,20">
+            <Grid x:Name="SuiteView">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Margin="0,0,0,18">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Meine CrispSuite" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Deine Crisp-Apps. Eine Kommandozentrale." FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"/>
                     </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Style="{StaticResource ActionBtn}" Content="Nach Updates prüfen" Margin="0,0,10,0" Click="CheckAllUpdates_Click"/>
+                        <Button Style="{StaticResource PrimaryBtn}" Content="Marketplace öffnen" Click="NavMarketplace_Click"/>
+                    </StackPanel>
+                </Grid>
 
-                    <DockPanel Margin="4,0,4,14">
-                        <TextBlock x:Name="SectionTitle" Text="Bibliothek" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" DockPanel.Dock="Left"/>
-                        <TextBlock x:Name="SectionCount" Text="0 Einträge" FontSize="14" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Bottom" Margin="14,0,0,4" DockPanel.Dock="Left"/>
-                    </DockPanel>
+                <Border Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,0,0,20">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Schnellzugriff" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Starte deine Crisp-Apps direkt. Hotkeys funktionieren systemweit, sobald die jeweilige App läuft." FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,12"/>
+                            <WrapPanel x:Name="QuickActionsPanel"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,0,0,0">
+                            <TextBlock Text="Hotkeys" FontSize="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right"/>
+                            <TextBlock Text="CrispShot  Ctrl+Shift+S" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" Margin="0,6,0,0"/>
+                            <TextBlock Text="CrispDock  Ctrl+Shift+D" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                            <TextBlock Text="CrispRun  Ctrl+Space" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
-                    <ItemsControl x:Name="ItemsGrid">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel IsItemsHost="True" Orientation="Horizontal"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="SuiteAppsList">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Click="Card_Click" Tag="{Binding}" Margin="6" Cursor="Hand" Background="Transparent" BorderThickness="0"
-                                        ContextMenuOpening="Card_ContextMenuOpening">
-                                    <Button.ContextMenu>
-                                        <ContextMenu>
-                                            <MenuItem Header="Starten" Click="MenuStart_Click" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                            <MenuItem Header="Favorit umschalten" Click="MenuFavorite_Click" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                            <MenuItem Header="Ordner öffnen" Click="MenuOpenFolder_Click" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                            <Separator/>
-                                            <MenuItem Header="Cover neu generieren" Click="MenuRegenCover_Click" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                            <MenuItem Header="Aus Bibliothek entfernen (manuell)" Click="MenuRemove_Click" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
-                                        </ContextMenu>
-                                    </Button.ContextMenu>
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Grid Width="210" Margin="0,0,0,6">
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="280"/>
-                                                    <RowDefinition Height="Auto"/>
-                                                </Grid.RowDefinitions>
-
-                                                <Grid x:Name="CoverWrap" Grid.Row="0" RenderTransformOrigin="0.5,0.5">
-                                                    <Grid.RenderTransform>
-                                                        <ScaleTransform ScaleX="1" ScaleY="1"/>
-                                                    </Grid.RenderTransform>
-                                                    <Border x:Name="CoverBorder" CornerRadius="8" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" ClipToBounds="True">
-                                                        <Grid>
-                                                            <Image Source="{Binding CoverImage}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                                            <!-- subtle bottom gradient for badge/readability only when badge shown -->
-                                                            <Border x:Name="BadgeScrim" VerticalAlignment="Top" Height="56" Opacity="0.0">
-                                                                <Border.Background>
-                                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                                                        <GradientStop Color="#70000000" Offset="0"/>
-                                                                        <GradientStop Color="#00000000" Offset="1"/>
-                                                                    </LinearGradientBrush>
-                                                                </Border.Background>
-                                                            </Border>
-                                                            <Border Background="#AA101014" CornerRadius="6" Padding="8,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0"
-                                                                    Visibility="{Binding ShowPlatformBadge, Converter={StaticResource BoolToVis}}">
-                                                                <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="SemiBold" Foreground="#F2F2F2"/>
-                                                            </Border>
-                                                            <Button x:Name="FavButton" Style="{StaticResource IconButton}" Content="☆" Tag="{Binding}"
-                                                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0"
-                                                                    Click="Favorite_Click" Opacity="0"/>
-                                                        </Grid>
-                                                    </Border>
-                                                    <Border x:Name="HoverBorder" CornerRadius="8" BorderBrush="{DynamicResource Accent}" BorderThickness="2" Opacity="0"/>
-                                                </Grid>
-
-                                                <StackPanel Grid.Row="1" Margin="2,10,2,0">
-                                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
-                                                </StackPanel>
-                                            </Grid>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="FavButton" Property="Opacity" Value="1"/>
-                                                    <Setter TargetName="HoverBorder" Property="Opacity" Value="1"/>
-                                                    <Setter TargetName="CoverBorder" Property="Effect">
-                                                        <Setter.Value>
-                                                            <DropShadowEffect BlurRadius="24" ShadowDepth="0" Opacity="0.35" Color="#4CC9F0"/>
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                    <Trigger.EnterActions>
-                                                        <BeginStoryboard>
-                                                            <Storyboard>
-                                                                <DoubleAnimation Storyboard.TargetName="CoverWrap" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.03" Duration="0:0:0.15"/>
-                                                                <DoubleAnimation Storyboard.TargetName="CoverWrap" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.03" Duration="0:0:0.15"/>
-                                                            </Storyboard>
-                                                        </BeginStoryboard>
-                                                    </Trigger.EnterActions>
-                                                    <Trigger.ExitActions>
-                                                        <BeginStoryboard>
-                                                            <Storyboard>
-                                                                <DoubleAnimation Storyboard.TargetName="CoverWrap" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.15"/>
-                                                                <DoubleAnimation Storyboard.TargetName="CoverWrap" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.15"/>
-                                                            </Storyboard>
-                                                        </BeginStoryboard>
-                                                    </Trigger.ExitActions>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
+                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,14">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="72"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="64" Height="64" CornerRadius="16" Background="{DynamicResource Bg3}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
+                                            <TextBlock Text="◈" FontSize="26" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Info.Name}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                <Border Background="{DynamicResource AccentSoft}" CornerRadius="8" Padding="8,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding InstalledVersion}" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Info.Description}" FontSize="13" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding HotkeyText}" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,8,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource PrimaryBtn}" Content="Starten / Installieren" Tag="{Binding}" Click="AppPrimaryAction_Click" Margin="0,0,8,0"/>
+                                            <Button Style="{StaticResource ActionBtn}" Content="Ordner" Tag="{Binding}" Click="AppOpenFolder_Click" Margin="0,0,8,0"/>
+                                            <Button Style="{StaticResource ActionBtn}" Content="Deinstallieren" Tag="{Binding}" Click="AppUninstall_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </ScrollViewer>
+            </Grid>
 
-                    <Border x:Name="EmptyState" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="14" Padding="28" Margin="6,20,6,0">
+            <Grid x:Name="MarketplaceView" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,16">
+                    <TextBlock Text="Crisp Marketplace" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Text="Plugins, Workflows und Themes für dein CrispSuite-Ökosystem." FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"/>
+                </StackPanel>
+                <DockPanel Grid.Row="1" Margin="0,0,0,16" LastChildFill="False">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                        <ToggleButton x:Name="MpAll" Style="{StaticResource Chip}" Content="Alle" IsChecked="True" Click="MarketplaceFilter_Click"/>
+                        <ToggleButton x:Name="MpRun" Style="{StaticResource Chip}" Content="CrispRun" Click="MarketplaceFilter_Click"/>
+                        <ToggleButton x:Name="MpShot" Style="{StaticResource Chip}" Content="CrispShot" Click="MarketplaceFilter_Click"/>
+                        <ToggleButton x:Name="MpDock" Style="{StaticResource Chip}" Content="CrispDock" Click="MarketplaceFilter_Click"/>
+                        <ToggleButton x:Name="MpLauncher" Style="{StaticResource Chip}" Content="CrispLauncher" Click="MarketplaceFilter_Click"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <Button Style="{StaticResource ActionBtn}" Content=".crispplugin importieren" Click="ImportPlugin_Click" Margin="0,0,10,0"/>
+                        <Border Width="300" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource InputBorder}" BorderThickness="1" CornerRadius="10" Height="38">
+                            <Grid Margin="10,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox x:Name="PluginSearchBox" Grid.Column="1" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}" VerticalContentAlignment="Center" TextChanged="PluginSearchBox_TextChanged"/>
+                                <TextBlock x:Name="PluginSearchPlaceholder" Grid.Column="1" Text="Plugins suchen" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </DockPanel>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="MarketplaceList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                <Border Background="{DynamicResource Bg3}" CornerRadius="6" Padding="8,3" Margin="10,0,0,0"><TextBlock Text="{Binding TargetApp}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/></Border>
+                                                <Border Background="{DynamicResource AccentSoft}" CornerRadius="6" Padding="8,3" Margin="6,0,0,0"><TextBlock Text="{Binding Category}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/></Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Description}" FontSize="13" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                            <TextBlock FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,8,0,0"><Run Text="von "/><Run Text="{Binding Author}"/><Run Text="  •  v"/><Run Text="{Binding Version}"/><Run Text="  •  "/><Run Text="{Binding EntryType}"/></TextBlock>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                            <Button Style="{StaticResource PrimaryBtn}" Content="Installieren" Tag="{Binding}" Click="PluginInstall_Click" Margin="0,0,8,0"/>
+                                            <Button Style="{StaticResource ActionBtn}" Content="Exportieren" Tag="{Binding}" Click="PluginExport_Click" Margin="0,0,8,0"/>
+                                            <Button Style="{StaticResource ActionBtn}" Content="Entfernen" Tag="{Binding}" Click="PluginRemove_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+
+            <Grid x:Name="SubmitView" Visibility="Collapsed">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,16">
+                    <TextBlock Text="Plugin einreichen" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Text="Erstelle, teste und reiche dein eigenes CrispSuite-Plugin ein." FontSize="14" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="16" Padding="20">
                         <StackPanel>
-                            <TextBlock Text="Keine Einträge gefunden" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                            <TextBlock x:Name="EmptyStateText" Text="Passe die Filter an oder füge eine App manuell hinzu." FontSize="13" Foreground="{DynamicResource TextMuted}" Margin="0,8,0,0"/>
+                            <WrapPanel>
+                                <StackPanel Width="320" Margin="0,0,16,12"><TextBlock Text="Plugin-Name" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubName" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}"/></StackPanel>
+                                <StackPanel Width="240" Margin="0,0,16,12"><TextBlock Text="Plugin-ID (z. B. crisprun-my-tool)" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubId" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}"/></StackPanel>
+                                <StackPanel Width="200" Margin="0,0,16,12"><TextBlock Text="Ziel-App" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><ComboBox x:Name="SubTarget" Height="38" SelectedIndex="0"><ComboBoxItem Content="CrispRun"/><ComboBoxItem Content="CrispShot"/><ComboBoxItem Content="CrispDock"/><ComboBoxItem Content="CrispLauncher"/></ComboBox></StackPanel>
+                                <StackPanel Width="200" Margin="0,0,16,12"><TextBlock Text="Kategorie" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubCategory" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Text="Produktivität"/></StackPanel>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <StackPanel Width="320" Margin="0,0,16,12"><TextBlock Text="Autor / GitHub-Username" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubAuthor" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}"/></StackPanel>
+                                <StackPanel Width="240" Margin="0,0,16,12"><TextBlock Text="Version" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubVersion" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Text="1.0.0"/></StackPanel>
+                                <StackPanel Width="200" Margin="0,0,16,12"><TextBlock Text="Entry-Type" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><ComboBox x:Name="SubEntryType" Height="38" SelectedIndex="0"><ComboBoxItem Content="command"/><ComboBoxItem Content="workflow"/><ComboBoxItem Content="preset"/><ComboBoxItem Content="theme"/></ComboBox></StackPanel>
+                                <StackPanel Width="240" Margin="0,0,16,12"><TextBlock Text="Trigger / Prefix (optional)" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/><TextBox x:Name="SubTrigger" Height="38" Padding="10,8" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}"/></StackPanel>
+                            </WrapPanel>
+                            <TextBlock Text="Kurzbeschreibung" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                            <TextBox x:Name="SubDescription" Height="70" Padding="10,8" TextWrapping="Wrap" AcceptsReturn="True" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Margin="0,0,0,12"/>
+                            <TextBlock Text="Script / JSON Payload" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                            <TextBox x:Name="SubPayload" Height="180" Padding="10,8" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource InputBorder}" Margin="0,0,0,12"/>
+                            <WrapPanel Margin="0,4,0,0">
+                                <Button Style="{StaticResource ActionBtn}" Content="Starter-Template laden" Click="LoadTemplate_Click" Margin="0,0,10,10"/>
+                                <Button Style="{StaticResource ActionBtn}" Content="JSON validieren" Click="ValidatePlugin_Click" Margin="0,0,10,10"/>
+                                <Button Style="{StaticResource PrimaryBtn}" Content="Lokal testen &amp; installieren" Click="InstallLocalPlugin_Click" Margin="0,0,10,10"/>
+                                <Button Style="{StaticResource ActionBtn}" Content="Als .crispplugin exportieren" Click="ExportPlugin_Click" Margin="0,0,10,10"/>
+                                <Button Style="{StaticResource ActionBtn}" Content="Auf GitHub einreichen" Click="SubmitToGitHub_Click" Margin="0,0,10,10"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="SubmitStatus" Text="" Foreground="{DynamicResource TextMuted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
-
-        <!-- Bottom status bar -->
-        <Border Grid.Row="3" Background="{DynamicResource StatusBg}" BorderBrush="{DynamicResource StatusBorder}" BorderThickness="0,1,0,0" Padding="24,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Zuletzt gestartet:" Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center"/>
-                    <Button x:Name="LastLaunchedButton" Style="{StaticResource GhostButton}" Margin="10,0,0,0" Padding="12,7" Click="LastLaunched_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#x25B6;" Foreground="{DynamicResource Accent}" Margin="0,0,8,0" FontSize="11" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="LastLaunchedText" Text="Noch nichts gestartet" Foreground="{DynamicResource TextPrimary}"/>
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="TotalCountText" Text="0 Spiele &amp; Apps erkannt" Foreground="{DynamicResource TextSecondary}" FontSize="12" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <Button Style="{StaticResource GhostButton}" Content="+ Manuell hinzufügen" Click="AddManual_Click"/>
-                </StackPanel>
+                </ScrollViewer>
             </Grid>
-        </Border>
+        </Grid>
     </Grid>
 </Window>

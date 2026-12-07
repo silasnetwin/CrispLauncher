@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -8,25 +7,23 @@ using System.Windows.Media;
 using CrispLauncher.Models;
 using CrispLauncher.Services;
 using MediaColor = System.Windows.Media.Color;
-using Point = System.Windows.Point;
 
 namespace CrispLauncher;
 
 public partial class MainWindow : Window
 {
     private readonly AppSettings _settings;
-    private readonly List<LibraryItem> _allItems = new();
-    private readonly ObservableCollection<LibraryItem> _visibleItems = new();
-    private LibraryItem? _lastLaunched;
     private NativeTrayIcon? _trayIcon;
     private bool _isExitRequested;
-    private string _activeTab = "Library"; // Library | Favorites | CrispSuite
+    private List<CrispAppEntry> _suiteApps = new();
+    private List<CrispPlugin> _plugins = new();
+    private string _marketplaceFilter = "All";
 
     public MainWindow()
     {
         InitializeComponent();
         _settings = SettingsService.Load();
-        ItemsGrid.ItemsSource = _visibleItems;
+        VersionText.Text = $"v{UpdateManager.CurrentVersion}";
         ApplyWindowIcon();
     }
 
@@ -35,21 +32,12 @@ public partial class MainWindow : Window
         ThemeService.Apply(ThemeService.Parse(_settings.Theme));
         ThemeService.ApplyTitleBar(this, ThemeService.IsDark(ThemeService.Parse(_settings.Theme)));
         SetupTray();
-        RestoreSortSelection();
-        LoadLibrary();
         InstallService.EnsureStartMenuShortcut();
         InstallService.EnsureUninstallRegistration();
-
-        if (_settings.AutoCheckUpdates)
-        {
-            _ = CheckForUpdatesAsync(silent: true);
-        }
-
-        if (_settings.StartMinimized)
-        {
-            Hide();
-            ShowInTaskbar = false;
-        }
+        RefreshSuite();
+        LoadMarketplace();
+        if (_settings.AutoCheckUpdates) _ = CheckForUpdatesAsync(silent: true);
+        if (_settings.StartMinimized) { Hide(); ShowInTaskbar = false; }
     }
 
     private void ApplyWindowIcon()
@@ -61,18 +49,10 @@ public partial class MainWindow : Window
             {
                 using var icon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
                 if (icon is not null)
-                {
-                    Icon = Imaging.CreateBitmapSourceFromHIcon(
-                        icon.Handle,
-                        Int32Rect.Empty,
-                        System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
-                }
+                    Icon = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
             }
         }
-        catch
-        {
-            // Ignore icon load failures.
-        }
+        catch { }
     }
 
     private void SetupTray()
@@ -84,485 +64,261 @@ public partial class MainWindow : Window
         _trayIcon.ExitRequested += (_, _) => Dispatcher.Invoke(ExitApp);
     }
 
-    private void ShowMainWindow()
-    {
-        Show();
-        ShowInTaskbar = true;
-        WindowState = WindowState.Normal;
-        Activate();
-        Topmost = true;
-        Topmost = false;
-        Focus();
-    }
-
-    private void ExitApp()
-    {
-        _isExitRequested = true;
-        _trayIcon?.Dispose();
-        _trayIcon = null;
-        Close();
-    }
+    private void ShowMainWindow() { Show(); ShowInTaskbar = true; WindowState = WindowState.Normal; Activate(); Topmost = true; Topmost = false; Focus(); }
+    private void ExitApp() { _isExitRequested = true; _trayIcon?.Dispose(); _trayIcon = null; Close(); }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
-        if (!_isExitRequested && _settings.MinimizeToTrayOnClose)
-        {
-            e.Cancel = true;
-            Hide();
-            ShowInTaskbar = false;
-            return;
-        }
-
-        _trayIcon?.Dispose();
-        _trayIcon = null;
-        SaveSettings();
-        base.OnClosing(e);
+        if (!_isExitRequested && _settings.MinimizeToTrayOnClose) { e.Cancel = true; Hide(); ShowInTaskbar = false; return; }
+        _trayIcon?.Dispose(); _trayIcon = null; SaveSettings(); base.OnClosing(e);
     }
 
-    private async void LoadLibrary()
+    private void RefreshSuite()
     {
-        SectionCount.Text = "Scanne Bibliothek…";
-        var manual = _settings.ManualEntries.ToList();
-        var favs = new HashSet<string>(_settings.Favorites, StringComparer.OrdinalIgnoreCase);
-        var lastLaunchedMap = _settings.LastLaunched;
+        _suiteApps = CrispSuiteService.GetApps();
+        SuiteAppsList.ItemsSource = _suiteApps;
+        var active = _suiteApps.Count(a => a.IsInstalled);
+        var running = _suiteApps.Count(a => a.IsRunning);
+        SuiteStatusText.Text = $"{active} von {_suiteApps.Count} Crisp-Apps installiert • {running} aktiv";
 
-        List<LibraryItem> scanned = await Task.Run(() =>
+        QuickActionsPanel.Children.Clear();
+        foreach (var app in _suiteApps)
         {
-            var items = LibraryScanner.ScanAll();
-
-            // Add manual entries
-            foreach (var m in manual)
+            var btn = new System.Windows.Controls.Button
             {
-                if (string.IsNullOrWhiteSpace(m.Path)) continue;
-                var kind = m.Kind.Equals("Game", StringComparison.OrdinalIgnoreCase) ? LibraryKind.Game : LibraryKind.App;
-                items.Add(new LibraryItem
-                {
-                    Title = string.IsNullOrWhiteSpace(m.Title) ? Path.GetFileNameWithoutExtension(m.Path) : m.Title,
-                    ExecutablePath = m.Path,
-                    LaunchArguments = m.Arguments ?? string.Empty,
-                    WorkingDirectory = Path.GetDirectoryName(m.Path) ?? string.Empty,
-                    Platform = "Manuell",
-                    Kind = kind,
-                    IsManual = true
-                });
-            }
-
-            // Apply persisted state
-            foreach (var item in items)
-            {
-                var key = ItemKey(item);
-                item.IsFavorite = favs.Contains(key);
-                if (lastLaunchedMap.TryGetValue(key, out var iso) && DateTime.TryParse(iso, out var dt))
-                {
-                    item.LastLaunched = dt;
-                }
-                item.IconImage = CoverService.GetIcon(item.ExecutablePath);
-                item.CoverImage = CoverService.GetCover(item);
-            }
-
-            return items;
-        });
-
-        _allItems.Clear();
-        _allItems.AddRange(scanned);
-
-        // Restore last launched
-        _lastLaunched = _allItems
-            .Where(i => i.LastLaunched.HasValue)
-            .OrderByDescending(i => i.LastLaunched)
-            .FirstOrDefault();
-        UpdateLastLaunchedUi();
-
-        ApplyFiltersAndSort();
-        UpdateQuickLaunchUi();
-    }
-
-    private void ApplyFiltersAndSort()
-    {
-        IEnumerable<LibraryItem> q = _allItems;
-
-        // Tab
-        q = _activeTab switch
-        {
-            "Favorites" => q.Where(i => i.IsFavorite),
-            "CrispSuite" => q.Where(i => i.Kind == LibraryKind.CrispSuite),
-            _ => q
-        };
-
-        // Filter chips (only meaningful in library tab)
-        if (_activeTab == "Library")
-        {
-            if (FilterGames.IsChecked == true) q = q.Where(i => i.Kind == LibraryKind.Game);
-            else if (FilterApps.IsChecked == true) q = q.Where(i => i.Kind == LibraryKind.App || i.Kind == LibraryKind.CrispSuite);
-        }
-
-        // Search
-        var search = SearchBox.Text?.Trim();
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            q = q.Where(i => i.SearchKey.Contains(search.ToLowerInvariant()));
-        }
-
-        // Sort
-        var sort = (SortCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Recent";
-        q = sort switch
-        {
-            "Alphabetical" => q.OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase),
-            "Platform" => q.OrderBy(i => i.Platform).ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase),
-            _ => q.OrderByDescending(i => i.LastLaunched ?? DateTime.MinValue).ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase)
-        };
-
-        var list = q.ToList();
-        _visibleItems.Clear();
-        foreach (var item in list) _visibleItems.Add(item);
-
-        SectionTitle.Text = _activeTab switch
-        {
-            "Favorites" => "Favoriten",
-            "CrispSuite" => "CrispSuite",
-            _ => "Bibliothek"
-        };
-
-        SectionCount.Text = $"{list.Count} {(list.Count == 1 ? "Eintrag" : "Einträge")}";
-        TotalCountText.Text = $"{_allItems.Count(i => i.Kind == LibraryKind.Game)} Spiele & {_allItems.Count(i => i.Kind != LibraryKind.Game)} Apps erkannt";
-        EmptyState.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyStateText.Text = _activeTab == "Favorites"
-            ? "Markiere Spiele oder Apps mit dem Stern, um sie hier zu sammeln."
-            : "Passe die Filter an oder füge eine App manuell hinzu.";
-
-        UpdateTabStyles();
-    }
-
-    private void UpdateTabStyles()
-    {
-        SetTabActive(TabLibrary, _activeTab == "Library");
-        SetTabActive(TabFavorites, _activeTab == "Favorites");
-        SetTabActive(TabCrispSuite, _activeTab == "CrispSuite");
-
-        var inLibrary = _activeTab == "Library";
-        FilterAll.IsEnabled = inLibrary;
-        FilterGames.IsEnabled = inLibrary;
-        FilterApps.IsEnabled = inLibrary;
-        FilterAll.Opacity = inLibrary ? 1.0 : 0.45;
-        FilterGames.Opacity = inLibrary ? 1.0 : 0.45;
-        FilterApps.Opacity = inLibrary ? 1.0 : 0.45;
-    }
-
-    private static void SetTabActive(System.Windows.Controls.Button btn, bool active)
-    {
-        btn.Foreground = active ? new SolidColorBrush(MediaColor.FromRgb(255, 255, 255)) : new SolidColorBrush(MediaColor.FromRgb(161, 161, 170));
-        btn.Background = active ? new SolidColorBrush(MediaColor.FromRgb(30, 30, 34)) : System.Windows.Media.Brushes.Transparent;
-    }
-
-    private void TabLibrary_Click(object sender, RoutedEventArgs e)
-    {
-        _activeTab = "Library";
-        ApplyFiltersAndSort();
-    }
-
-    private void TabFavorites_Click(object sender, RoutedEventArgs e)
-    {
-        _activeTab = "Favorites";
-        ApplyFiltersAndSort();
-    }
-
-    private void TabCrispSuite_Click(object sender, RoutedEventArgs e)
-    {
-        _activeTab = "CrispSuite";
-        ApplyFiltersAndSort();
-    }
-
-    private void Filter_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Primitives.ToggleButton clicked) return;
-        // Make them behave like radio buttons
-        if (clicked == FilterAll) { FilterAll.IsChecked = true; FilterGames.IsChecked = false; FilterApps.IsChecked = false; }
-        else if (clicked == FilterGames) { FilterAll.IsChecked = false; FilterGames.IsChecked = true; FilterApps.IsChecked = false; }
-        else if (clicked == FilterApps) { FilterAll.IsChecked = false; FilterGames.IsChecked = false; FilterApps.IsChecked = true; }
-
-        // Ensure one is always selected
-        if (FilterAll.IsChecked != true && FilterGames.IsChecked != true && FilterApps.IsChecked != true)
-        {
-            FilterAll.IsChecked = true;
-        }
-
-        _activeTab = "Library";
-        ApplyFiltersAndSort();
-    }
-
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        SearchPlaceholder.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-        ApplyFiltersAndSort();
-    }
-
-    private void SortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded) return;
-        _settings.SortMode = (SortCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Recent";
-        SaveSettings();
-        ApplyFiltersAndSort();
-    }
-
-    private void RestoreSortSelection()
-    {
-        var mode = _settings.SortMode ?? "Recent";
-        foreach (var item in SortCombo.Items.OfType<ComboBoxItem>())
-        {
-            item.IsSelected = string.Equals(item.Tag?.ToString(), mode, StringComparison.OrdinalIgnoreCase);
-        }
-    }
-
-    private void Card_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.Tag is LibraryItem item)
-        {
-            LaunchItem(item);
-        }
-    }
-
-    private void Card_ContextMenuOpening(object sender, ContextMenuEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.ContextMenu is System.Windows.Controls.ContextMenu menu)
-        {
-            foreach (var obj in menu.Items)
-            {
-                if (obj is System.Windows.Controls.MenuItem mi) mi.Tag = fe.Tag;
-            }
-        }
-    }
-
-    private void MenuStart_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.Tag is LibraryItem item) LaunchItem(item);
-    }
-
-    private void MenuFavorite_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.Tag is LibraryItem item)
-        {
-            ToggleFavorite(item);
-            ApplyFiltersAndSort();
-            UpdateQuickLaunchUi();
-        }
-    }
-
-    private void MenuOpenFolder_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement fe || fe.Tag is not LibraryItem item) return;
-        try
-        {
-            var path = item.WorkingDirectory;
-            if (string.IsNullOrWhiteSpace(path) && File.Exists(item.ExecutablePath))
-                path = Path.GetDirectoryName(item.ExecutablePath);
-            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
-                Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
-            else if (File.Exists(item.ExecutablePath))
-                Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"/select,\"{item.ExecutablePath}\"", UseShellExecute = true });
-        }
-        catch { }
-    }
-
-    private void MenuRegenCover_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement fe || fe.Tag is not LibraryItem item) return;
-        CoverService.InvalidateCover(item);
-        item.IconImage = CoverService.GetIcon(item.ExecutablePath, force: true);
-        item.CoverImage = CoverService.GetCover(item, force: true);
-        ApplyFiltersAndSort();
-        UpdateQuickLaunchUi();
-    }
-
-    private void MenuRemove_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement fe || fe.Tag is not LibraryItem item) return;
-        if (!item.IsManual)
-        {
-            System.Windows.MessageBox.Show("Nur manuell hinzugefügte Einträge können entfernt werden.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        _settings.ManualEntries.RemoveAll(m => string.Equals(m.Path, item.ExecutablePath, StringComparison.OrdinalIgnoreCase) && string.Equals(m.Title, item.Title, StringComparison.OrdinalIgnoreCase));
-        _allItems.Remove(item);
-        SaveSettings();
-        ApplyFiltersAndSort();
-        UpdateQuickLaunchUi();
-    }
-
-    private void Favorite_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is not FrameworkElement fe || fe.Tag is not LibraryItem item) return;
-        ToggleFavorite(item);
-        if (sender is System.Windows.Controls.Button btn)
-        {
-            btn.Content = item.IsFavorite ? "★" : "☆";
-            btn.Foreground = item.IsFavorite ? new SolidColorBrush(MediaColor.FromRgb(255, 209, 102)) : System.Windows.Media.Brushes.White;
-        }
-        SaveSettings();
-        if (_activeTab == "Favorites") ApplyFiltersAndSort();
-    }
-
-    private void ToggleFavorite(LibraryItem item)
-    {
-        item.IsFavorite = !item.IsFavorite;
-        var key = ItemKey(item);
-        if (item.IsFavorite)
-        {
-            if (!_settings.Favorites.Contains(key, StringComparer.OrdinalIgnoreCase))
-                _settings.Favorites.Add(key);
-        }
-        else
-        {
-            _settings.Favorites.RemoveAll(f => string.Equals(f, key, StringComparison.OrdinalIgnoreCase));
-        }
-    }
-
-    private void LaunchItem(LibraryItem item)
-    {
-        if (string.IsNullOrWhiteSpace(item.ExecutablePath))
-        {
-            System.Windows.MessageBox.Show(
-                $"Für '{item.Title}' wurde keine ausführbare Datei gefunden.\n\nDu kannst den Pfad manuell über '+ Manuell hinzufügen' hinterlegen.",
-                "CrispLauncher",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            return;
-        }
-
-        try
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = item.ExecutablePath,
-                UseShellExecute = true
+                Content = app.IsInstalled ? $"Starten: {app.Info.Name}" : $"Installieren: {app.Info.Name}",
+                Tag = app,
+                Margin = new Thickness(0, 0, 10, 10),
+                Style = (Style)FindResource(app.IsInstalled ? "ActionBtn" : "PrimaryBtn")
             };
+            btn.Click += AppPrimaryAction_Click;
+            QuickActionsPanel.Children.Add(btn);
+        }
+    }
 
-            if (!string.IsNullOrWhiteSpace(item.LaunchArguments))
-                psi.Arguments = item.LaunchArguments;
-
-            var wd = item.WorkingDirectory;
-            if (string.IsNullOrWhiteSpace(wd) && File.Exists(item.ExecutablePath))
-                wd = Path.GetDirectoryName(item.ExecutablePath) ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(wd) && Directory.Exists(wd))
-                psi.WorkingDirectory = wd;
-
-            Process.Start(psi);
-
-            item.LastLaunched = DateTime.Now;
-            _lastLaunched = item;
-            _settings.LastLaunched[ItemKey(item)] = item.LastLaunched.Value.ToString("o");
-            SaveSettings();
-            UpdateLastLaunchedUi();
-            UpdateQuickLaunchUi();
-
-            if (_settings.MinimizeToTrayAfterLaunch)
+    private async void AppPrimaryAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not CrispAppEntry app) return;
+        try
+        {
+            if (app.IsInstalled)
             {
-                Hide();
-                ShowInTaskbar = false;
+                CrispSuiteService.Launch(app);
+                app.LastLaunched = DateTime.Now;
+                await Task.Delay(800);
+                RefreshSuite();
+            }
+            else
+            {
+                if (sender is System.Windows.Controls.Button b) { b.IsEnabled = false; b.Content = "Installiere..."; }
+                await CrispSuiteService.InstallOrUpdateAsync(app.Info);
+                System.Windows.MessageBox.Show(this, $"{app.Info.Name} wurde installiert.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+                RefreshSuite();
             }
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(
-                $"'{item.Title}' konnte nicht gestartet werden.\n\n{ex.Message}",
-                "CrispLauncher",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RefreshSuite();
         }
     }
 
-    private void UpdateLastLaunchedUi()
+    private void AppOpenFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (_lastLaunched is null)
+        if (sender is FrameworkElement fe && fe.Tag is CrispAppEntry app) CrispSuiteService.OpenFolder(app);
+    }
+
+    private void AppUninstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not CrispAppEntry app) return;
+        if (app.Info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase))
         {
-            LastLaunchedText.Text = "Noch nichts gestartet";
-            LastLaunchedButton.Tag = null;
+            OpenSettings();
             return;
         }
-
-        LastLaunchedText.Text = _lastLaunched.Title;
-        LastLaunchedButton.Tag = _lastLaunched;
+        var confirm = System.Windows.MessageBox.Show(this, $"{app.Info.Name} wirklich deinstallieren?", "CrispLauncher", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes) return;
+        try { CrispSuiteService.Uninstall(app); RefreshSuite(); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    private void UpdateQuickLaunchUi()
+    private async void CheckAllUpdates_Click(object sender, RoutedEventArgs e)
     {
-        var recent = _allItems
-            .Where(i => i.LastLaunched.HasValue)
-            .OrderByDescending(i => i.LastLaunched)
-            .Take(5)
-            .ToList();
-        QuickLaunchItems.ItemsSource = recent;
-        QuickLaunchPanel.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        await CheckForUpdatesAsync(silent: false);
+        RefreshSuite();
     }
 
-    private void LastLaunched_Click(object sender, RoutedEventArgs e)
+    private void RefreshSuite_Click(object sender, RoutedEventArgs e) => RefreshSuite();
+
+    // Navigation
+    private void ShowView(string view)
     {
-        if (LastLaunchedButton.Tag is LibraryItem item) LaunchItem(item);
+        SuiteView.Visibility = view == "suite" ? Visibility.Visible : Visibility.Collapsed;
+        MarketplaceView.Visibility = view == "market" ? Visibility.Visible : Visibility.Collapsed;
+        SubmitView.Visibility = view == "submit" ? Visibility.Visible : Visibility.Collapsed;
+        SetNavActive(NavSuite, view == "suite");
+        SetNavActive(NavMarketplace, view == "market");
+        SetNavActive(NavSubmit, view == "submit");
+        SetNavActive(NavSettings, false);
     }
 
-    private void AddManual_Click(object sender, RoutedEventArgs e)
+    private static void SetNavActive(System.Windows.Controls.Button btn, bool active)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        btn.Background = active ? (System.Windows.Media.Brush)System.Windows.Application.Current.Resources["AccentSoft"] : System.Windows.Media.Brushes.Transparent;
+        btn.Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.Resources[active ? "TextPrimary" : "TextSecondary"];
+    }
+
+    private void NavSuite_Click(object sender, RoutedEventArgs e) { RefreshSuite(); ShowView("suite"); }
+    private void NavMarketplace_Click(object sender, RoutedEventArgs e) { LoadMarketplace(); ShowView("market"); }
+    private void NavSubmit_Click(object sender, RoutedEventArgs e) => ShowView("submit");
+    private void NavSettings_Click(object sender, RoutedEventArgs e) { ShowView("suite"); OpenSettings(); }
+
+    // Marketplace
+    private void LoadMarketplace()
+    {
+        _plugins = PluginService.GetMarketplacePlugins();
+        ApplyMarketplaceFilter();
+    }
+
+    private void ApplyMarketplaceFilter()
+    {
+        IEnumerable<CrispPlugin> q = _plugins;
+        if (_marketplaceFilter != "All") q = q.Where(p => p.TargetApp.Equals(_marketplaceFilter, StringComparison.OrdinalIgnoreCase));
+        var s = PluginSearchBox?.Text?.Trim();
+        if (!string.IsNullOrWhiteSpace(s))
+            q = q.Where(p => (p.Name + " " + p.Description + " " + p.TargetApp + " " + p.Category).Contains(s, StringComparison.OrdinalIgnoreCase));
+        MarketplaceList.ItemsSource = q.ToList();
+    }
+
+    private void MarketplaceFilter_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Primitives.ToggleButton clicked) return;
+        MpAll.IsChecked = clicked == MpAll;
+        MpRun.IsChecked = clicked == MpRun;
+        MpShot.IsChecked = clicked == MpShot;
+        MpDock.IsChecked = clicked == MpDock;
+        MpLauncher.IsChecked = clicked == MpLauncher;
+        _marketplaceFilter = clicked == MpRun ? "CrispRun" : clicked == MpShot ? "CrispShot" : clicked == MpDock ? "CrispDock" : clicked == MpLauncher ? "CrispLauncher" : "All";
+        ApplyMarketplaceFilter();
+    }
+
+    private void PluginSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        PluginSearchPlaceholder.Visibility = string.IsNullOrEmpty(PluginSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        ApplyMarketplaceFilter();
+    }
+
+    private void PluginInstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not CrispPlugin plugin) return;
+        try { PluginService.Install(plugin); LoadMarketplace(); System.Windows.MessageBox.Show(this, $"'{plugin.Name}' wurde installiert.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private void PluginExport_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not CrispPlugin plugin) return;
+        try
         {
-            Title = "App oder Spiel hinzufügen",
-            Filter = "Anwendungen (*.exe;*.lnk)|*.exe;*.lnk|Alle Dateien (*.*)|*.*",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-
-        if (dialog.ShowDialog(this) != true) return;
-
-        var path = dialog.FileName;
-        var title = Path.GetFileNameWithoutExtension(path);
-        var kind = GuessKind(path, title);
-
-        var entry = new ManualEntry
-        {
-            Title = title,
-            Path = path,
-            Arguments = string.Empty,
-            Kind = kind == LibraryKind.Game ? "Game" : "App"
-        };
-
-        _settings.ManualEntries.Add(entry);
-        SaveSettings();
-
-        var item = new LibraryItem
-        {
-            Title = title,
-            ExecutablePath = path,
-            WorkingDirectory = Path.GetDirectoryName(path) ?? string.Empty,
-            Platform = "Manuell",
-            Kind = kind,
-            IsManual = true
-        };
-        item.IconImage = CoverService.GetIcon(item.ExecutablePath);
-        item.CoverImage = CoverService.GetCover(item);
-        _allItems.Add(item);
-        ApplyFiltersAndSort();
-        UpdateQuickLaunchUi();
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+            var path = PluginService.ExportPlugin(plugin, dir);
+            System.Windows.MessageBox.Show(this, $"Exportiert nach:\n{path}", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    private static LibraryKind GuessKind(string path, string title)
+    private void PluginRemove_Click(object sender, RoutedEventArgs e)
     {
-        var lower = (path + " " + title).ToLowerInvariant();
-        string[] gameHints = ["game", "steam", "epic", "riot", "minecraft", "ubisoft", "gog", "battle.net", "origin", "uplay"];
-        return gameHints.Any(lower.Contains) ? LibraryKind.Game : LibraryKind.App;
+        if (sender is not FrameworkElement fe || fe.Tag is not CrispPlugin plugin) return;
+        try { PluginService.Uninstall(plugin); LoadMarketplace(); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e)
+    private void ImportPlugin_Click(object sender, RoutedEventArgs e)
     {
-        OpenSettings();
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Crisp Plugin importieren", Filter = "Crisp Plugin (*.crispplugin)|*.crispplugin|Alle Dateien (*.*)|*.*" };
+        if (dlg.ShowDialog(this) != true) return;
+        try { var p = PluginService.ImportPlugin(dlg.FileName); LoadMarketplace(); System.Windows.MessageBox.Show(this, $"'{p.Name}' importiert.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    // Submit
+    private CrispPlugin BuildPluginFromForm()
+    {
+        return new CrispPlugin
+        {
+            Name = SubName.Text.Trim(),
+            Id = SubId.Text.Trim().ToLowerInvariant(),
+            TargetApp = (SubTarget.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "CrispRun",
+            Category = SubCategory.Text.Trim(),
+            Author = SubAuthor.Text.Trim(),
+            Version = SubVersion.Text.Trim(),
+            EntryType = (SubEntryType.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "command",
+            TriggerPrefix = SubTrigger.Text.Trim(),
+            Description = SubDescription.Text.Trim(),
+            ScriptOrPayload = SubPayload.Text.Trim()
+        };
+    }
+
+    private void LoadTemplate_Click(object sender, RoutedEventArgs e)
+    {
+        var target = (SubTarget.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "CrispRun";
+        var (id, name, trigger, entry, payload, desc, cat) = target switch
+        {
+            "CrispShot" => ("crispshot-my-preset", "Mein CrispShot Preset", "", "preset", "{\n  \"frame\": \"macos\",\n  \"shadow\": 24,\n  \"radius\": 12,\n  \"padding\": 48,\n  \"background\": \"#0F1218\"\n}", "Ein eigenes CrispShot-Export-Preset.", "Design"),
+            "CrispDock" => ("crispdock-my-workflow", "Mein CrispDock Workflow", "", "workflow", "{\n  \"onDrop\": \"convertImage\",\n  \"targetFormat\": \"webp\",\n  \"quality\": 82\n}", "Automatische Aktion beim Ablegen von Dateien.", "Medien"),
+            "CrispLauncher" => ("crisplauncher-my-theme", "Mein CrispLauncher Theme", "", "theme", "{\n  \"bg\": \"#000000\",\n  \"surface\": \"#0A0A0A\",\n  \"accent\": \"#00E5FF\",\n  \"text\": \"#F5F5F5\"\n}", "Ein eigenes CrispLauncher-Theme.", "Themes"),
+            _ => ("crisprun-my-command", "Mein CrispRun Command", "my ", "command", "{\n  \"command\": \"my-tool\",\n  \"action\": \"openUrl\",\n  \"url\": \"https://example.com/?q={query}\"\n}", "Ein eigener CrispRun-Suchbefehl.", "Produktivität")
+        };
+        SubId.Text = id; SubName.Text = name; SubTrigger.Text = trigger; SubDescription.Text = desc; SubCategory.Text = cat; SubPayload.Text = payload;
+        foreach (var item in SubEntryType.Items.OfType<ComboBoxItem>()) item.IsSelected = item.Content?.ToString() == entry;
+        SubmitStatus.Text = "Template geladen. Passe es an und installiere/exportiere es.";
+    }
+
+    private void ValidatePlugin_Click(object sender, RoutedEventArgs e)
+    {
+        try { var p = BuildPluginFromForm(); PluginService.Validate(p); SubmitStatus.Text = $"✓ Plugin '{p.Name}' ist gültig."; }
+        catch (Exception ex) { SubmitStatus.Text = "✗ " + ex.Message; }
+    }
+
+    private void InstallLocalPlugin_Click(object sender, RoutedEventArgs e)
+    {
+        try { var p = BuildPluginFromForm(); PluginService.Validate(p); PluginService.Install(p); LoadMarketplace(); SubmitStatus.Text = $"✓ '{p.Name}' lokal installiert unter %AppData%\\CrispSuite\\plugins\\{p.Id}."; }
+        catch (Exception ex) { SubmitStatus.Text = "✗ " + ex.Message; }
+    }
+
+    private void ExportPlugin_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var p = BuildPluginFromForm(); PluginService.Validate(p);
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+            var path = PluginService.ExportPlugin(p, dir);
+            SubmitStatus.Text = $"✓ Exportiert: {path}";
+        }
+        catch (Exception ex) { SubmitStatus.Text = "✗ " + ex.Message; }
+    }
+
+    private void SubmitToGitHub_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var p = BuildPluginFromForm(); PluginService.Validate(p);
+            var json = System.Text.Json.JsonSerializer.Serialize(p, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            var title = Uri.EscapeDataString($"Plugin submission: {p.Name} ({p.TargetApp})");
+            var body = Uri.EscapeDataString($"## Plugin submission\n\n**Name:** {p.Name}\n**ID:** {p.Id}\n**Target:** {p.TargetApp}\n**Author:** {p.Author}\n**Version:** {p.Version}\n**Category:** {p.Category}\n\n### Description\n{p.Description}\n\n### plugin.json\n```json\n{json}\n```\n\n### Notes\nSubmitted via CrispLauncher Plugin Builder.");
+            var url = $"https://github.com/silasnetwin/CrispLauncher/issues/new?title={title}&body={body}";
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            SubmitStatus.Text = "✓ GitHub-Issue wurde im Browser geöffnet (vorausgefüllt).";
+        }
+        catch (Exception ex) { SubmitStatus.Text = "✗ " + ex.Message; }
+    }
+
+    // Settings / updates
     private void OpenSettings()
     {
-        var win = new Views.SettingsWindow(_settings)
-        {
-            Owner = this
-        };
-        var result = win.ShowDialog();
-        if (result == true)
+        var win = new Views.SettingsWindow(_settings) { Owner = this };
+        if (win.ShowDialog() == true)
         {
             ThemeService.Apply(ThemeService.Parse(_settings.Theme));
             ThemeService.ApplyTitleBar(this, ThemeService.IsDark(ThemeService.Parse(_settings.Theme)));
@@ -575,46 +331,13 @@ public partial class MainWindow : Window
         try
         {
             var result = await UpdateManager.CheckForUpdatesAsync();
-            if (result is null)
-            {
-                if (!silent) System.Windows.MessageBox.Show("Es konnte keine Update-Information abgerufen werden.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            if (!result.IsUpdateAvailable)
-            {
-                if (!silent) System.Windows.MessageBox.Show($"CrispLauncher ist aktuell (v{result.CurrentVersion}).", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            var win = new Views.UpdateWindow(result) { Owner = this };
-            win.ShowDialog();
+            if (result is null) { if (!silent) System.Windows.MessageBox.Show(this, "Keine Update-Information verfügbar.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            if (!result.IsUpdateAvailable) { if (!silent) System.Windows.MessageBox.Show(this, $"CrispLauncher ist aktuell (v{result.CurrentVersion}).", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            new Views.UpdateWindow(result) { Owner = this }.ShowDialog();
         }
-        catch (Exception ex)
-        {
-            if (!silent) System.Windows.MessageBox.Show($"Update-Prüfung fehlgeschlagen:\n{ex.Message}", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        catch (Exception ex) { if (!silent) System.Windows.MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    private void SaveSettings()
-    {
-        try
-        {
-            SettingsService.Save(_settings);
-        }
-        catch
-        {
-            // Ignore save errors to avoid disrupting UX.
-        }
-    }
-
-    private static string ItemKey(LibraryItem item)
-    {
-        var basis = !string.IsNullOrWhiteSpace(item.ExecutablePath)
-            ? item.Platform + "|" + item.ExecutablePath
-            : item.Platform + "|" + item.Title;
-        return basis.ToLowerInvariant();
-    }
+    private void SaveSettings() { try { SettingsService.Save(_settings); } catch { } }
 }
-
 
