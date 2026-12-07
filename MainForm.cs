@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -621,7 +621,17 @@ public sealed class MainForm : Form
         var header = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, 112);
         DrawCardShell(g, header, false);
         var iconRect = new Rectangle(header.X + 22, header.Y + 20, 68, 68);
-        using (var glowPath = new GraphicsPath()) { glowPath.AddEllipse(iconRect.X - 16, iconRect.Y - 10, iconRect.Width + 32, iconRect.Height + 32); using var pgb = new PathGradientBrush(glowPath) { CenterColor = Color.FromArgb(t.IsDark ? 90 : 60, accent), SurroundColors = new[] { Color.FromArgb(0, accent) } }; g.FillPath(pgb, glowPath); }
+        try
+        {
+            using var glowPath = new GraphicsPath();
+            glowPath.AddEllipse(iconRect.X - 16, iconRect.Y - 10, iconRect.Width + 32, iconRect.Height + 32);
+            using var pgb = new PathGradientBrush(glowPath) { CenterColor = Color.FromArgb(t.IsDark ? 90 : 60, accent) };
+            var surround = pgb.SurroundColors;
+            for (int i = 0; i < surround.Length; i++) surround[i] = Color.FromArgb(0, accent);
+            pgb.SurroundColors = surround;
+            g.FillPath(pgb, glowPath);
+        }
+        catch { }
         using (var ib = new SolidBrush(t.IsDark ? Color.FromArgb(255, 22, 28, 40) : Color.FromArgb(255, 244, 247, 251))) FillRound(g, ib, iconRect, 16);
         using (var ip = new Pen(t.Border)) DrawRound(g, ip, iconRect, 16);
         if (app.IconBitmap is not null)
@@ -631,10 +641,13 @@ public sealed class MainForm : Form
         }
         else { using var f = new Font("Segoe UI Semibold", 22f); var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }; g.DrawString(app.Info.Name[..1], f, new SolidBrush(t.Text2), iconRect, sf); }
 
-        using (var f = new Font("Segoe UI Semibold", 20f)) g.DrawString(app.Info.Name, f, new SolidBrush(t.Text), header.X + 106, header.Y + 18);
+        var nameText = app.Info.Name + (string.IsNullOrWhiteSpace(app.InstalledVersion) ? "" : $"  v{app.InstalledVersion}");
+        using (var f = new Font("Segoe UI Semibold", 20f)) g.DrawString(nameText, f, new SolidBrush(t.Text), header.X + 106, header.Y + 18);
         using (var f = new Font("Segoe UI", 9.5f)) g.DrawString(app.Info.Description, f, new SolidBrush(t.Muted), header.X + 106, header.Y + 50);
         var statusColor = !app.IsInstalled ? t.Muted : (app.IsRunning ? t.Success : t.Text2);
-        using (var f = new Font("Segoe UI", 9f)) g.DrawString("● " + app.StatusText + (string.IsNullOrWhiteSpace(app.InstalledVersion) ? "" : $"   ·   v{app.InstalledVersion}"), f, new SolidBrush(statusColor), header.X + 106, header.Y + 78);
+        var statusDot = !app.IsInstalled ? "○" : (app.IsRunning ? "●" : "○");
+        var statusLine = $"{statusDot} {app.StatusText}" + (string.IsNullOrWhiteSpace(app.InstalledVersion) ? "" : $"   ·   v{app.InstalledVersion}");
+        using (var sf = new Font("Segoe UI", 9f)) g.DrawString(statusLine, sf, new SolidBrush(statusColor), header.X + 106, header.Y + 78);
 
         int btnW = 112; int btnH = 32; int gapB = 8; int marginR = 20;
         int rightCol = header.Right - marginR - btnW;
@@ -676,7 +689,7 @@ public sealed class MainForm : Form
 
         var infoBox = new Rectangle(rightX, y, rightW, 186);
         DrawCardShell(g, infoBox, false);
-        using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Hotkey & Info", f, new SolidBrush(t.Text), rightX + 18, y + 14);
+        using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Tastenkürzel & Info", f, new SolidBrush(t.Text), rightX + 18, y + 14);
         int iy = y + 46;
         using (var f = new Font("Segoe UI", 9f)) g.DrawString("Globaler Hotkey:", f, new SolidBrush(t.Muted), rightX + 18, iy);
         int kx = rightX + 130; int ky = iy - 2;
@@ -705,7 +718,7 @@ public sealed class MainForm : Form
 
         var pluginsBox = new Rectangle(rightX, y + 202, rightW, Math.Max(120, featBoxH - 202));
         DrawCardShell(g, pluginsBox, false);
-        using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Aktive Plugins", f, new SolidBrush(t.Text), rightX + 18, pluginsBox.Y + 14);
+        using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Aktive Plugins dieser App", f, new SolidBrush(t.Text), rightX + 18, pluginsBox.Y + 14);
         var active = PluginService.GetActivePluginsForApp(app.Info.Name);
         int py = pluginsBox.Y + 44;
         if (active.Count == 0)
@@ -727,7 +740,7 @@ public sealed class MainForm : Form
         var notesH = 200;
         var notesBox = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, notesH);
         DrawCardShell(g, notesBox, false);
-        using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Release Notes (latest)", f, new SolidBrush(t.Text), Pad + 18, y + 14);
+        using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("GitHub Release Notes", f, new SolidBrush(t.Text), Pad + 18, y + 14);
         using (var f = new Font("Segoe UI", 9f)) g.DrawString(_detailNotes, f, new SolidBrush(t.Text2), new RectangleF(Pad + 18, y + 42, notesBox.Width - 36, notesBox.Height - 56));
         y += notesH + 10;
         return y;
@@ -751,7 +764,7 @@ public sealed class MainForm : Form
 
         var createRect = new Rectangle(ClientSize.Width - Pad - 230, y + 2, 230, 32);
         DrawPrimaryButton(g, createRect, "Plugin mit Coding-Agent erstellen");
-        Hit(createRect, () => { _view = "submit"; _scrollY = 0; Invalidate(); });
+        Hit(createRect, () => { ResetAgentForm(); _view = "submit"; _scrollY = 0; Invalidate(); });
         var importRect = new Rectangle(createRect.Left - 10 - 150, y + 2, 150, 32);
         DrawSecondaryButton(g, importRect, ".crispplugin importieren");
         Hit(importRect, ImportPlugin);
@@ -791,7 +804,7 @@ public sealed class MainForm : Form
 
         int gap = 16;
         int cardW = (ClientSize.Width - Pad * 2 - gap) / 2;
-        int cardH = 132;
+        int cardH = 150;
         for (int i = 0; i < list.Count; i++)
         {
             int col = i % 2; int row = i / 2;
@@ -820,9 +833,13 @@ public sealed class MainForm : Form
             g.DrawString($"{plugin.TargetApp}  \u00B7  v{plugin.Version}  \u00B7  {plugin.Author}", mf, new SolidBrush(t.Muted), r.X + 18, r.Y + 44);
 
         using (var df = new Font("Segoe UI", 9f))
-            g.DrawString(plugin.Description, df, new SolidBrush(t.Text2), new RectangleF(r.X + 18, r.Y + 64, r.Width - 36, 38));
+        {
+            var descRect = new RectangleF(r.X + 18, r.Y + 66, r.Width - 36, 36);
+            var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
+            g.DrawString(plugin.Description, df, new SolidBrush(t.Text2), descRect, sf);
+        }
 
-        int by = r.Bottom - 42;
+        int by = r.Y + 108;
         if (!plugin.IsInstalled)
         {
             var installR = new Rectangle(r.Right - 18 - 120, by, 120, 30);
@@ -970,9 +987,17 @@ public sealed class MainForm : Form
         using (var b = new SolidBrush(t.IsDark ? Color.FromArgb(255, 24, 24, 28) : Color.FromArgb(255, 250, 250, 252))) FillRound(g, b, box, 8);
         using (var p = new Pen(active ? t.Accent : t.Border)) DrawRound(g, p, box, 8);
         var val = _form.TryGetValue(key, out var v) ? v : "";
-        var display = val + (active ? "|" : "");
+        bool isEmpty = string.IsNullOrEmpty(val);
+        string placeholder = key switch
+        {
+            "name" => "z. B. Clipboard History",
+            "trigger" => "z. B. /clip oder Button",
+            "desc" => "Was soll das Plugin tun? (kurz, konkret)",
+            _ => ""
+        };
+        var display = isEmpty ? (active ? "|" : placeholder) : (val + (active ? "|" : ""));
         using (var f = new Font("Segoe UI", 9f))
-        using (var tb = new SolidBrush(t.Text))
+        using (var tb = new SolidBrush(isEmpty && !active ? t.Muted : t.Text))
             g.DrawString(display, f, tb, new RectangleF(box.X + 10, box.Y + 7, box.Width - 20, box.Height - 10));
         Hit(box, () => { _activeField = key; _searchFocused = false; Invalidate(); }, "field", key);
         return y + 18 + height + 8;
@@ -1024,10 +1049,25 @@ public sealed class MainForm : Form
         var t = ThemeService.Current;
         using (var f = new Font("Segoe UI", 9.5f)) g.DrawString(label, f, new SolidBrush(t.Text), x, y + 2);
         var r = new Rectangle(ClientSize.Width - Pad - 66, y, 46, 24);
-        using (var b = new SolidBrush(value ? t.Accent : (t.IsDark ? Color.FromArgb(255, 30, 38, 52) : Color.FromArgb(255, 220, 226, 236)))) FillRound(g, b, r, 12);
-        using (var p = new Pen(value ? t.Accent : t.Border)) DrawRound(g, p, r, 12);
-        var knob = new Rectangle(value ? r.Right - 20 : r.X + 4, r.Y + 4, 16, 16);
-        using (var kb = new SolidBrush(Color.White)) g.FillEllipse(kb, knob);
+
+        Color trackColor;
+        Color knobColor;
+        if (value)
+        {
+            // Contrast-rich ON state (spec): dark mode = light track + dark knob, light mode = dark track + white knob
+            trackColor = t.IsDark ? ColorTranslator.FromHtml("#F5F5F7") : ColorTranslator.FromHtml("#1D1D1F");
+            knobColor  = t.IsDark ? ColorTranslator.FromHtml("#161618") : ColorTranslator.FromHtml("#FFFFFF");
+        }
+        else
+        {
+            trackColor = t.IsDark ? Color.FromArgb(255, 52, 56, 62) : Color.FromArgb(255, 210, 214, 220);
+            knobColor  = ColorTranslator.FromHtml("#FFFFFF");
+        }
+
+        using (var b = new SolidBrush(trackColor)) FillRound(g, b, r, 12);
+        using (var p = new Pen(value ? trackColor : t.Border)) DrawRound(g, p, r, 12);
+        var knob = new Rectangle(value ? r.Right - 21 : r.X + 3, r.Y + 3, 18, 18);
+        using (var kb = new SolidBrush(knobColor)) g.FillEllipse(kb, knob);
         Hit(r, () => { onToggle(!value); Invalidate(); });
         return y + 34;
     }
@@ -1276,18 +1316,46 @@ public sealed class MainForm : Form
     private static string RepoForTarget(string target) => target switch { "CrispShot" => "silasnetwin/CrispShot", "CrispDock" => "silasnetwin/CrispDock", "CrispRun" => "silasnetwin/CrispRun", _ => "silasnetwin/CrispLauncher" };
     private static string RepoPathForTarget(string target) => $"C:\\Users\\silas\\Documents\\dev\\{target}";
 
+    private void ResetAgentForm()
+    {
+        _form["name"] = "";
+        _form["id"] = "";
+        _form["trigger"] = "";
+        _form["desc"] = "";
+        _form["payload"] = "";
+        _form["category"] = "Produktivitaet";
+        _form["author"] = "silasnetwin";
+        _form["version"] = "1.0.0";
+        _form["entryType"] = "command";
+        if (!_form.TryGetValue("target", out var t) || string.IsNullOrWhiteSpace(t)) _form["target"] = "CrispRun";
+        _activeField = "";
+        _submitStatus = "";
+        _submitOk = true;
+    }
+
     private string BuildAgentPrompt()
     {
-        var target = string.IsNullOrWhiteSpace(_form["target"]) ? "CrispRun" : _form["target"];
-        var name = string.IsNullOrWhiteSpace(_form["name"]) ? "Neues Plugin" : _form["name"].Trim();
+        var target = string.IsNullOrWhiteSpace(_form["target"]) ? "CrispRun" : _form["target"].Trim();
+        var name = string.IsNullOrWhiteSpace(_form["name"]) ? "[PLUGIN-NAME]" : _form["name"].Trim();
         var trigger = string.IsNullOrWhiteSpace(_form["trigger"]) ? "(kein Trigger / UI-Button)" : _form["trigger"].Trim();
-        var desc = string.IsNullOrWhiteSpace(_form["desc"]) ? "Beschreibe hier die gewünschte Funktion." : _form["desc"].Trim();
+        var desc = string.IsNullOrWhiteSpace(_form["desc"]) ? "[HIER DEINE IDEE EINTRAGEN]" : _form["desc"].Trim();
         var repo = RepoForTarget(target);
         var repoPath = RepoPathForTarget(target);
         var agent = string.IsNullOrWhiteSpace(_agent) ? "OpenCode" : _agent;
 
+        var agentMode = agent switch
+        {
+            "Claude Code" => "Fokussierter Plan- & Implementierungs-Modus: erst kurz planen, dann gezielt umsetzen, testen, bauen, committen/pushen.",
+            "Codex" => "Direkter Sandbox-Build- & Patch-Modus: minimaler, sicherer Patch, direkt bauen/testen, dann committen/pushen.",
+            _ => "Autonomer Build- & Git-Release-Modus: selbststaendig analysieren, implementieren, bauen, verifizieren, committen und pushen."
+        };
+
         return
-$@"Du bist ein Senior C#/.NET Engineer. Baue ein echtes, produktionsreifes CrispSuite-Plugin/Feature für {target}.
+$@"Du bist ein Senior C#/.NET Engineer. Baue ein echtes, produktionsreifes CrispSuite-Plugin/Feature fuer {target}.
+
+## Agent-Modus ({agent})
+- {agentMode}
+- Arbeite ohne Rueckfragen durch, ausser bei echten Blockern.
 
 ## Ziel
 - Plugin/Feature-Name: {name}
@@ -1298,32 +1366,38 @@ $@"Du bist ein Senior C#/.NET Engineer. Baue ein echtes, produktionsreifes Crisp
 - Kurzbeschreibung: {desc}
 
 ## Harte Anforderungen
-1. Arbeite direkt im lokalen Repo unter {repoPath} (bestehende Architektur respektieren, keine unnötigen Abhängigkeiten).
-2. Implementiere die Funktion als echte C#-Lösung (kein Fake-JSON, keine externen Binaries, keine zusätzlichen Runtime-Downloads).
+1. Arbeite direkt im lokalen Repo unter {repoPath} (bestehende Architektur respektieren, keine unnoetigen Abhaengigkeiten).
+2. Implementiere die Funktion als echte C#-Loesung (kein Fake-JSON, keine externen Binaries, keine zusaetzlichen Runtime-Downloads).
 3. Plugin-/Integrationsvertrag beachten:
-   - %AppData%\CrispSuite\active-plugins.json als Quelle für aktive Plugins.
+   - %AppData%\CrispSuite\active-plugins.json als Quelle fuer aktive Plugins.
    - Plugin-Model/Runtime in der Ziel-App konsistent anbinden (PluginRuntime/PluginService/Settings je nach App).
    - UI-Anbindung in {target} sauber integrieren (Command/Workflow/Preset/Theme je nach Bedarf).
    - Wenn sinnvoll, kompatible .crispplugin-Manifest-Metadaten erzeugen (id, name, targetApp, version, author, category, entryType, triggerPrefix, description).
-4. Design 1:1 CrispSuite Unified Fluent:
+4. AUTO-REGISTRIERUNG IM CRISPLAUNCHER (PFLICHT):
+   - Nach der Implementierung das neue Plugin automatisch in %AppData%\CrispSuite\active-plugins.json eintragen/aktualisieren.
+   - Eintrag muss mindestens enthalten: id, name, targetApp, version, author: ""silasnetwin"", category, entryType, triggerPrefix, description, enabled: true.
+   - Ergebnis: Das Plugin erscheint im CrispLauncher Marketplace sofort als ""Aktiv"" (ohne manuelle Nacharbeit).
+5. Design 1:1 CrispSuite Unified Fluent:
    - Light Mode: Bg #F5F5F7, Surface #FFFFFF, Border #E2E2E7, Text #1D1D1F, Muted #6E6E73, Primary #1D1D1F/#FFFFFF.
    - Dark Mode (Anthrazit, kein Blaustich): Bg #161618, Surface #202024, Border #303036, Text #F5F5F7, Muted #98989F, Primary #F5F5F7/#161618.
-   - Gleiche Geometrie, Abstände, Radien (12px Cards), Typografie in Light/Dark.
-5. Stabilität: kein GDI+-Crash, in Custom-Paint try/catch, keine Zero-Size Brushes/Rects, using für GDI-Objekte.
-6. Performance: kein unnötiger Background-Timer, niedriger Idle-RAM, UI bleibt responsiv.
+   - Gleiche Geometrie, Abstaende, Radien (12px Cards), Typografie in Light/Dark.
+6. Stabilitaet: kein GDI+-Crash, in Custom-Paint try/catch, keine Zero-Size Brushes/Rects, using fuer GDI-Objekte.
+7. Performance: kein unnoetiger Background-Timer, niedriger Idle-RAM, UI bleibt responsiv.
 
 ## Umsetzungsschritte
 - Analysiere den bestehenden Code in {repoPath} und finde die richtige Integrationsstelle.
-- Implementiere die Funktion end-to-end (Logik + UI + Settings/Persistenz falls nötig).
+- Implementiere die Funktion end-to-end (Logik + UI + Settings/Persistenz falls noetig).
+- Registriere/aktualisiere den Plugin-Eintrag in %AppData%\CrispSuite\active-plugins.json (enabled: true, author: ""silasnetwin"").
 - Baue die App als Single-File Release:
   dotnet publish {target}.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o C:\Users\silas\{target}
 - Kopiere/lege die finale EXE nach C:\Users\silas\{target}\{target}.exe.
-- Committe und pushe die Änderungen nach https://github.com/{repo} (aussagekräftige Commit-Message, Version bump falls passend).
+- Committe und pushe die Aenderungen nach https://github.com/{repo} (aussagekraeftige Commit-Message, Version bump falls passend).
 
 ## Ausgabeformat
 - Kurzer Plan
-- Geänderte Dateien
+- Geaenderte Dateien
 - Was genau implementiert wurde
+- active-plugins.json Eintrag (Nachweis)
 - Build-/Publish-Befehl und Ergebnis
 - Git Commit + Push Ergebnis
 - Offene Punkte / Risiken (falls vorhanden)";
@@ -1334,12 +1408,23 @@ $@"Du bist ein Senior C#/.NET Engineer. Baue ein echtes, produktionsreifes Crisp
         try
         {
             var prompt = BuildAgentPrompt();
-            Clipboard.SetText(prompt);
-            ShowToast($"Prompt für {_agent} kopiert!");
+            if (string.IsNullOrWhiteSpace(prompt))
+            {
+                ShowToast("Prompt ist leer.");
+                return;
+            }
+            Clipboard.SetDataObject(prompt, true);
+            _submitStatus = $"Prompt fuer {_agent} kopiert (Zwischenablage).";
+            _submitOk = true;
+            ShowToast(_submitStatus);
+            Invalidate();
         }
         catch (Exception ex)
         {
-            ShowToast("Kopieren fehlgeschlagen: " + ex.Message);
+            _submitStatus = "Kopieren fehlgeschlagen: " + ex.Message;
+            _submitOk = false;
+            ShowToast(_submitStatus);
+            Invalidate();
         }
     }
 

@@ -28,7 +28,7 @@ public sealed class CrispAppEntry
     public DateTime? LastLaunched { get; set; }
 
     public string StatusText => !IsInstalled ? "Nicht installiert" : (IsRunning ? $"Aktiv · {RamText}" : "Installiert");
-    public string RamText => WorkingSetBytes > 0 ? $"{Math.Max(1, WorkingSetBytes / 1024 / 1024)} MB RAM" : "0 MB RAM";
+    public string RamText => WorkingSetBytes > 0 ? $"{Math.Max(1, WorkingSetBytes / 1024 / 1024)} MB" : "0 MB";
     public string VersionText => !string.IsNullOrWhiteSpace(InstalledVersion) ? $"v{InstalledVersion}" : (IsInstalled ? "installiert" : "nicht installiert");
     public string PrimaryActionText => !IsInstalled ? "Installieren" : (UpdateAvailable ? $"Update v{LatestVersion}" : "Öffnen");
     public bool CanOpenFolder => IsInstalled && !string.IsNullOrWhiteSpace(InstalledPath);
