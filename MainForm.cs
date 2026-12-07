@@ -358,7 +358,8 @@ public sealed class MainForm : Form
                 g.ResetClip();
                 using var f = new Font("Segoe UI", 9f);
                 using var b = new SolidBrush(ThemeService.Current.Danger);
-                g.DrawString("Render-Fehler: " + ex.Message, f, b, Pad, TopNavH + Pad);
+                var msg = "Render-Fehler: " + ex.Message + "\n" + ex.StackTrace;
+                g.DrawString(msg, f, b, new RectangleF(Pad, TopNavH + Pad, Math.Max(100, ClientSize.Width - Pad * 2), Math.Max(100, ClientSize.Height - TopNavH - Pad * 2)));
             }
             catch { }
         }
@@ -698,7 +699,7 @@ public sealed class MainForm : Form
             using (var ibb = new SolidBrush(Color.FromArgb(24, accent))) FillRound(g, ibb, ib, 9);
             using (var iff = new Font("Segoe UI Emoji", 12f)) { var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }; g.DrawString(feat.Icon, iff, new SolidBrush(t.Text2), ib, sf); }
             using (var ft = new Font("Segoe UI Semibold", 10f)) g.DrawString(feat.Title, ft, new SolidBrush(t.Text), fr.X + 58, fr.Y + 14);
-            using (var fd = new Font("Segoe UI", 8.8f)) g.DrawString(feat.Text, fd, new SolidBrush(t.Muted), new RectangleF(fr.X + 58, fr.Y + 36, fr.Width - 72, 40));
+            using (var fd = new Font("Segoe UI", 8.8f)) g.DrawString(feat.Text, fd, new SolidBrush(t.Muted), new RectangleF(fr.X + 58, fr.Y + 36, Math.Max(40, fr.Width - 72), 40));
             fy += featCardH + 8;
         }
 
@@ -756,7 +757,7 @@ public sealed class MainForm : Form
         var notesBox = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, notesH);
         DrawCardShell(g, notesBox, false);
         using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("GitHub Release Notes", f, new SolidBrush(t.Text), Pad + 18, y + 14);
-        using (var f = new Font("Segoe UI", 9f)) g.DrawString(_detailNotes, f, new SolidBrush(t.Text2), new RectangleF(Pad + 18, y + 42, notesBox.Width - 36, notesBox.Height - 56));
+        using (var f = new Font("Segoe UI", 9f)) g.DrawString(_detailNotes, f, new SolidBrush(t.Text2), new RectangleF(Pad + 18, y + 42, Math.Max(40, notesBox.Width - 36), Math.Max(20, notesBox.Height - 56)));
         y += notesH + 10;
         return y;
     }
@@ -850,7 +851,7 @@ public sealed class MainForm : Form
 
         using (var df = new Font("Segoe UI", 9f))
         {
-            var descRect = new RectangleF(r.X + 18, r.Y + 66, r.Width - 36, 36);
+            var descRect = new RectangleF(r.X + 18, r.Y + 66, Math.Max(40, r.Width - 36), 36);
             var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
             g.DrawString(plugin.Description, df, new SolidBrush(t.Text2), descRect, sf);
         }
@@ -958,7 +959,7 @@ public sealed class MainForm : Form
             ax += w + 8;
         }
 
-        var promptRect = new Rectangle(rightX + 18, y + 102, rightW - 36, boxH - 170);
+        var promptRect = new Rectangle(rightX + 18, y + 102, Math.Max(40, rightW - 36), Math.Max(40, boxH - 170));
         using (var bb = new SolidBrush(t.IsDark ? Color.FromArgb(255, 18, 18, 20) : Color.FromArgb(255, 250, 250, 252))) FillRound(g, bb, promptRect, 10);
         using (var bp = new Pen(t.Border)) DrawRound(g, bp, promptRect, 10);
         var prompt = BuildAgentPrompt();
@@ -968,7 +969,7 @@ public sealed class MainForm : Form
             // Draw prompt with clipping (live generated, read-only)
             var state = g.Save();
             g.SetClip(promptRect, System.Drawing.Drawing2D.CombineMode.Intersect);
-            g.DrawString(prompt, pf, pb, new RectangleF(promptRect.X + 12, promptRect.Y + 10, promptRect.Width - 24, promptRect.Height - 20));
+            g.DrawString(prompt, pf, pb, new RectangleF(promptRect.X + 12, promptRect.Y + 10, Math.Max(20, promptRect.Width - 24), Math.Max(20, promptRect.Height - 20)));
             g.Restore(state);
         }
 
@@ -1014,7 +1015,7 @@ public sealed class MainForm : Form
         var display = isEmpty ? (active ? "|" : placeholder) : (val + (active ? "|" : ""));
         using (var f = new Font("Segoe UI", 9f))
         using (var tb = new SolidBrush(isEmpty && !active ? t.Muted : t.Text))
-            g.DrawString(display, f, tb, new RectangleF(box.X + 10, box.Y + 7, box.Width - 20, box.Height - 10));
+            g.DrawString(display, f, tb, new RectangleF(box.X + 10, box.Y + 7, Math.Max(20, box.Width - 20), Math.Max(10, box.Height - 10)));
         Hit(box, () => { _activeField = key; _searchFocused = false; Invalidate(); }, "field", key);
         return y + 18 + height + 8;
     }
