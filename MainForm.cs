@@ -13,6 +13,8 @@ namespace CrispLauncher;
 public sealed class MainForm : Form
 {
     private readonly AppSettings _settings;
+    private readonly Action _parkAction;
+    private readonly Action _exitAction;
     private bool _exitRequested;
     private bool _allowRealClose;
     private readonly System.Windows.Forms.Timer _refreshTimer;
@@ -30,16 +32,19 @@ public sealed class MainForm : Form
     private bool _searchFocused;
     private string _searchText = "";
 
-    // submit state
+    // agent prompt generator state
     private readonly Dictionary<string, string> _form = new()
     {
         ["name"] = "", ["id"] = "", ["target"] = "CrispRun", ["category"] = "Produktivitaet",
         ["author"] = "community", ["version"] = "1.0.0", ["entryType"] = "command",
-        ["trigger"] = "", ["desc"] = "", ["payload"] = "{\n  \"action\": \"openUrl\",\n  \"url\": \"https://example.com/?q={query}\"\n}"
+        ["trigger"] = "", ["desc"] = "", ["payload"] = ""
     };
+    private string _agent = "OpenCode";
     private string _submitStatus = "";
     private bool _submitOk = true;
     private string _activeField = "";
+    private string _toast = "";
+    private DateTime _toastUntil = DateTime.MinValue;
 
     // hit regions
     private readonly List<(Rectangle rect, Action action, string kind, object? tag)> _hits = new();
@@ -53,19 +58,16 @@ public sealed class MainForm : Form
     private int _scrollY = 0;
     private int _contentHeight = 0;
     private const int Pad = 28;
-    private const int TopNavH = 68;
+    private const int TopNavH = 56;
 
-    private NativeTrayIcon? _tray;
-    private EventWaitHandle? _showEvent;
-    private System.Threading.Thread? _showEventThread;
-
-    public MainForm(AppSettings settings, EventWaitHandle showEvent)
+    public MainForm(AppSettings settings, Action parkAction, Action exitAction)
     {
         _settings = settings;
-        _showEvent = showEvent;
+        _parkAction = parkAction;
+        _exitAction = exitAction;
         Text = "CrispLauncher";
-        Size = new Size(960, 640);
-        MinimumSize = new Size(920, 600);
+        Size = new Size(980, 650);
+        MinimumSize = new Size(940, 620);
         StartPosition = FormStartPosition.CenterScreen;
         DoubleBuffered = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
@@ -82,7 +84,7 @@ public sealed class MainForm : Form
         MouseMove += MainForm_MouseMove;
         MouseLeave += (_, _) => { _hover = null; Invalidate(); };
         MouseWheel += MainForm_MouseWheel;
-        Resize += (_, _) => Invalidate();
+        Resize += MainForm_Resize;
     }
 
     private static Icon? LoadAppIcon()
@@ -101,62 +103,49 @@ public sealed class MainForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        SetupTray();
         InstallService.EnsureStartMenuShortcut();
         InstallService.EnsureUninstallRegistration();
         if (_settings.AutoStart) InstallService.SetAutoStart(true);
         RefreshApps(silent: true);
         LoadMarketplace();
         _refreshTimer.Start();
-        StartShowEventListener();
         if (_settings.AutoCheckUpdates) _ = CheckForUpdatesAsync(silent: true);
-        if (_settings.StartMinimized) { Hide(); ShowInTaskbar = false; }
-    }
-
-    private void SetupTray()
-    {
-        _tray = new NativeTrayIcon("CrispLauncher");
-        _tray.OpenRequested += (_, _) => BeginInvoke(ShowMainWindow);
-        _tray.SettingsRequested += (_, _) => BeginInvoke(() => { ShowMainWindow(); OpenSettingsView(); });
-        _tray.UpdateRequested += (_, _) => BeginInvoke(() => { ShowMainWindow(); TriggerUpdateCheckFromTray(); });
-        _tray.ExitRequested += (_, _) => BeginInvoke(ExitApp);
     }
 
     public void ShowMainWindow() { if (IsDisposed) return; Show(); ShowInTaskbar = true; WindowState = FormWindowState.Normal; Activate(); }
     public void OpenSettingsView() { _view = "settings"; _scrollY = 0; Invalidate(); }
     public void TriggerUpdateCheckFromTray() { _ = CheckForUpdatesAsync(false); }
     public void AllowRealClose() { _allowRealClose = true; }
-    private void StartShowEventListener()
+
+    private void MainForm_Resize(object? sender, EventArgs e)
     {
-        if (_showEvent == null) return;
-        _showEventThread = new System.Threading.Thread(() =>
+        if (!_exitRequested && !_allowRealClose && _settings.MinimizeToTrayOnClose && WindowState == FormWindowState.Minimized)
         {
-            try
+            // Park to tray for zero-ui-idle
+            BeginInvoke(new Action(() =>
             {
-                while (!_exitRequested)
-                {
-                    if (_showEvent.WaitOne(500))
-                    {
-                        try { BeginInvoke(ShowMainWindow); } catch { }
-                    }
-                }
-            }
-            catch { }
-        }) { IsBackground = true, Name = "CrispLauncher.ShowEvent" };
-        _showEventThread.Start();
+                try { _parkAction(); } catch { Hide(); ShowInTaskbar = false; WindowState = FormWindowState.Normal; }
+            }));
+            return;
+        }
+        Invalidate();
     }
 
-    private void ExitApp() { _exitRequested = true; try { _showEvent?.Set(); } catch { } _tray?.Dispose(); _tray = null; Close(); }
+    private void ExitApp() { _exitRequested = true; SaveSettings(); _exitAction(); }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (!_exitRequested && !_allowRealClose && _settings.MinimizeToTrayOnClose)
         {
             e.Cancel = true;
-            Hide(); ShowInTaskbar = false; return;
+            // Zero-UI-idle: close and dispose the main form, keep tray alive
+            BeginInvoke(new Action(() =>
+            {
+                try { _parkAction(); } catch { Hide(); ShowInTaskbar = false; }
+            }));
+            return;
         }
         _refreshTimer.Stop();
-        _tray?.Dispose();
         SaveSettings();
         base.OnFormClosing(e);
     }
@@ -327,29 +316,40 @@ public sealed class MainForm : Form
     private void Hit(Rectangle r, Action a, string kind = "btn", object? tag = null) => _hits.Add((r, a, kind, tag));
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.Clear(ThemeService.Current.Bg);
-        ResetHits();
-
-        DrawTopNav(g);
-        var content = new Rectangle(0, TopNavH, ClientSize.Width, ClientSize.Height - TopNavH);
-        g.SetClip(content);
-        var y = TopNavH + Pad - _scrollY;
-        switch (_view)
+        try
         {
-            case "home": y = DrawHome(g, y); break;
-            case "market": y = DrawMarketplace(g, y); break;
-            case "submit": y = DrawSubmit(g, y); break;
-            case "settings": y = DrawSettings(g, y); break;
-            case "detail": y = DrawDetail(g, y); break;
+            var g = e.Graphics;
+            if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.Clear(ThemeService.Current.Bg);
+            ResetHits();
+
+            DrawTopNav(g);
+            var contentH = Math.Max(0, ClientSize.Height - TopNavH);
+            if (contentH <= 0) return;
+            var content = new Rectangle(0, TopNavH, ClientSize.Width, contentH);
+            g.SetClip(content);
+            var y = TopNavH + Pad - _scrollY;
+            switch (_view)
+            {
+                case "home": y = DrawHome(g, y); break;
+                case "market": y = DrawMarketplace(g, y); break;
+                case "submit": y = DrawSubmit(g, y); break;
+                case "settings": y = DrawSettings(g, y); break;
+                case "detail": y = DrawDetail(g, y); break;
+            }
+            g.ResetClip();
+            _contentHeight = (y + _scrollY) - TopNavH + Pad;
+            DrawScrollbar(g);
+            if (_menuApp is not null) DrawContextMenu(g);
+            DrawToast(g);
         }
-        g.ResetClip();
-        _contentHeight = (y + _scrollY) - TopNavH + Pad;
-        DrawScrollbar(g);
-        if (_menuApp is not null) DrawContextMenu(g);
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
     }
 
     private void DrawScrollbar(Graphics g)
@@ -371,13 +371,13 @@ public sealed class MainForm : Form
         using (var p = new Pen(t.Border)) g.DrawLine(p, 0, TopNavH - 1, ClientSize.Width, TopNavH - 1);
 
         // brand
-        var logoRect = new Rectangle(Pad, 18, 34, 34);
+        var logoRect = new Rectangle(Pad, 11, 34, 34);
         DrawAppLogoGlyph(g, logoRect, t.Accent);
-        using (var f = new Font("Segoe UI Semibold", 14.5f)) g.DrawString("CrispSuite", f, new SolidBrush(t.Text), Pad + 42, 15);
-        using (var f = new Font("Segoe UI", 8.5f)) g.DrawString("Launcher v" + UpdateManager.CurrentVersion, f, new SolidBrush(t.Muted), Pad + 43, 39);
+        using (var f = new Font("Segoe UI Semibold", 14.5f)) using (var tb = new SolidBrush(t.Text)) g.DrawString("CrispSuite", f, tb, Pad + 42, 9);
+        using (var f = new Font("Segoe UI", 8.5f)) using (var mb = new SolidBrush(t.Muted)) g.DrawString("Launcher v" + UpdateManager.CurrentVersion, f, mb, Pad + 43, 33);
 
         // compact theme segmented control (right, 160px total)
-        int segW = 160; int segH = 30; int segX = ClientSize.Width - Pad - segW; int segY = 20;
+        int segW = 160; int segH = 30; int segX = ClientSize.Width - Pad - segW; int segY = 13;
         DrawThemeSegment(g, new Rectangle(segX, segY, segW, segH));
 
         // centered nav pill bar (3 tabs)
@@ -387,7 +387,7 @@ public sealed class MainForm : Form
         int totalW = 0; int[] widths = new int[tabs.Length];
         for (int i = 0; i < tabs.Length; i++) { widths[i] = (int)g.MeasureString(tabs[i], nf).Width + 30; totalW += widths[i]; }
         totalW += 8 * (tabs.Length - 1);
-        int barW = totalW + 12; int barH = 38; int barX = (ClientSize.Width - barW) / 2; int barY = 16;
+        int barW = totalW + 12; int barH = 36; int barX = (ClientSize.Width - barW) / 2; int barY = 10;
         // keep clear of brand and toggle
         int minX = 220; int maxRight = segX - 16;
         if (barX < minX) barX = minX;
@@ -488,7 +488,7 @@ public sealed class MainForm : Form
         y += 28;
 
         // 2x2 grid
-        int gap = 16;
+        int gap = 18;
         int cardW = (ClientSize.Width - Pad * 2 - gap) / 2;
         int cardH = 168;
         for (int i = 0; i < _apps.Count; i++)
@@ -535,8 +535,8 @@ public sealed class MainForm : Form
         using var f = new Font("Segoe UI", 8f);
         var sz = g.MeasureString(text, f);
         var pr = new Rectangle(x, y, (int)sz.Width + 12, 20);
-        var bg = t.IsDark ? ColorTranslator.FromHtml("#1E293B") : ColorTranslator.FromHtml("#E2E8F0");
-        var fg = t.IsDark ? ColorTranslator.FromHtml("#94A3B8") : ColorTranslator.FromHtml("#334155");
+        var bg = t.IsDark ? Color.FromArgb(255, 52, 52, 58) : Color.FromArgb(255, 236, 236, 240);
+        var fg = t.IsDark ? Color.FromArgb(255, 210, 210, 214) : Color.FromArgb(255, 72, 72, 76);
         using (var b = new SolidBrush(bg)) FillRound(g, b, pr, 6);
         using (var tb = new SolidBrush(fg)) g.DrawString(text, f, tb, pr.X + 6, pr.Y + 3);
     }
@@ -548,27 +548,15 @@ public sealed class MainForm : Form
         DrawCardShell(g, r, hovered);
 
         var glow = BrandGlow(app.Info.Name);
-        var iconRect = new Rectangle(r.X + 20, r.Y + 20, 56, 56);
-        // ambient glow behind icon (only glow is colorful)
-        using (var glowPath = new GraphicsPath())
-        {
-            glowPath.AddEllipse(iconRect.X - 16, iconRect.Y - 10, iconRect.Width + 32, iconRect.Height + 32);
-            using var pgb = new PathGradientBrush(glowPath)
-            {
-                CenterColor = Color.FromArgb(t.IsDark ? 95 : 70, glow),
-                SurroundColors = new[] { Color.FromArgb(0, glow) }
-            };
-            g.FillPath(pgb, glowPath);
-        }
-        // icon container (neutral)
-        using (var ib = new SolidBrush(t.IsDark ? Color.FromArgb(255, 22, 28, 40) : Color.FromArgb(255, 244, 247, 251)))
-            FillRound(g, ib, iconRect, 14);
-        using (var ip = new Pen(t.Border)) DrawRound(g, ip, iconRect, 14);
+        var iconRect = new Rectangle(r.X + 20, r.Y + 20, 52, 52);
+        // subtle neutral icon box (no neon glow)
+        using (var ib = new SolidBrush(t.IsDark ? Color.FromArgb(255, 44, 44, 48) : Color.FromArgb(255, 245, 245, 247)))
+            FillRound(g, ib, iconRect, 12);
+        using (var ip = new Pen(t.Border)) DrawRound(g, ip, iconRect, 12);
         if (app.IconBitmap is not null)
         {
-            // draw icon slightly inset
-            var inner = new Rectangle(iconRect.X + 6, iconRect.Y + 6, iconRect.Width - 12, iconRect.Height - 12);
-            g.DrawImage(app.IconBitmap, inner);
+            var inner = new Rectangle(iconRect.X + 7, iconRect.Y + 7, Math.Max(1, iconRect.Width - 14), Math.Max(1, iconRect.Height - 14));
+            if (inner.Width > 0 && inner.Height > 0) g.DrawImage(app.IconBitmap, inner);
         }
         else
         {
@@ -581,18 +569,23 @@ public sealed class MainForm : Form
         Hit(iconRect, () => OpenDetail(app), "icon", app);
 
         // name + version pill
-        int tx = r.X + 90;
-        int nameY = r.Y + 20;
-        using (var f = new Font("Segoe UI Semibold", 13f)) g.DrawString(app.Info.Name, f, new SolidBrush(t.Text), tx, nameY);
-        var nameW = (int)g.MeasureString(app.Info.Name, new Font("Segoe UI Semibold", 13f)).Width;
-        DrawVersionPill(g, app.VersionText, tx + nameW + 8, nameY + 2);
+        int tx = r.X + 86;
+        int nameY = r.Y + 18;
+        using (var nameFont = new Font("Segoe UI Semibold", 13f))
+        using (var nameBrush = new SolidBrush(t.Text))
+        {
+            g.DrawString(app.Info.Name, nameFont, nameBrush, tx, nameY);
+            var nameW = (int)g.MeasureString(app.Info.Name, nameFont).Width;
+            DrawVersionPill(g, app.VersionText, tx + nameW + 8, nameY + 2);
+        }
 
         // short description
         using (var f = new Font("Segoe UI", 9f))
-            g.DrawString(ShortDesc(app.Info.Name), f, new SolidBrush(t.Muted), new RectangleF(tx, r.Y + 46, r.Width - tx - 20, 20));
+        using (var mb = new SolidBrush(t.Muted))
+            g.DrawString(ShortDesc(app.Info.Name), f, mb, new RectangleF(tx, r.Y + 44, r.Width - tx - 20, 20));
 
         // status dot + ram, and keycaps to the right
-        int statusY = r.Y + 70;
+        int statusY = r.Y + 72;
         var statusColor = !app.IsInstalled ? t.Muted : (app.IsRunning ? t.Success : t.Text2);
         var statusLabel = !app.IsInstalled ? "Nicht installiert" : (app.IsRunning ? $"Aktiv · {Math.Max(1, app.WorkingSetBytes / 1024 / 1024)} MB" : "Installiert");
         using (var dotBrush = new SolidBrush(statusColor)) g.FillEllipse(dotBrush, tx, statusY + 5, 7, 7);
@@ -671,7 +664,11 @@ public sealed class MainForm : Form
         using (var glowPath = new GraphicsPath()) { glowPath.AddEllipse(iconRect.X - 16, iconRect.Y - 10, iconRect.Width + 32, iconRect.Height + 32); using var pgb = new PathGradientBrush(glowPath) { CenterColor = Color.FromArgb(t.IsDark ? 90 : 60, accent), SurroundColors = new[] { Color.FromArgb(0, accent) } }; g.FillPath(pgb, glowPath); }
         using (var ib = new SolidBrush(t.IsDark ? Color.FromArgb(255, 22, 28, 40) : Color.FromArgb(255, 244, 247, 251))) FillRound(g, ib, iconRect, 16);
         using (var ip = new Pen(t.Border)) DrawRound(g, ip, iconRect, 16);
-        if (app.IconBitmap is not null) g.DrawImage(app.IconBitmap, new Rectangle(iconRect.X + 8, iconRect.Y + 8, iconRect.Width - 16, iconRect.Height - 16));
+        if (app.IconBitmap is not null)
+        {
+            var ir = new Rectangle(iconRect.X + 8, iconRect.Y + 8, Math.Max(1, iconRect.Width - 16), Math.Max(1, iconRect.Height - 16));
+            if (ir.Width > 0 && ir.Height > 0) g.DrawImage(app.IconBitmap, ir);
+        }
         else { using var f = new Font("Segoe UI Semibold", 22f); var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }; g.DrawString(app.Info.Name[..1], f, new SolidBrush(t.Text2), iconRect, sf); }
 
         using (var f = new Font("Segoe UI Semibold", 20f)) g.DrawString(app.Info.Name, f, new SolidBrush(t.Text), header.X + 106, header.Y + 18);
@@ -792,12 +789,12 @@ public sealed class MainForm : Form
         var t = ThemeService.Current;
         using (var f = new Font("Segoe UI Semibold", 21f)) g.DrawString("Marketplace", f, new SolidBrush(t.Text), Pad, y);
 
-        // top right actions: + Plugin erstellen + .crispplugin import
-        var createRect = new Rectangle(ClientSize.Width - Pad - 150, y + 2, 150, 32);
-        DrawPrimaryButton(g, createRect, "+ Plugin erstellen");
+        // top right actions: Plugin-Agent + .crispplugin import
+        var createRect = new Rectangle(ClientSize.Width - Pad - 230, y + 2, 230, 32);
+        DrawPrimaryButton(g, createRect, "Plugin mit Coding-Agent erstellen");
         Hit(createRect, () => { _view = "submit"; _scrollY = 0; Invalidate(); });
         var importRect = new Rectangle(createRect.Left - 10 - 150, y + 2, 150, 32);
-        DrawSecondaryButton(g, importRect, "↓ .crispplugin import");
+        DrawSecondaryButton(g, importRect, ".crispplugin importieren");
         Hit(importRect, ImportPlugin);
 
         y += 36;
@@ -915,26 +912,32 @@ public sealed class MainForm : Form
         DrawSecondaryButton(g, back, "← Zurück zum Marketplace");
         Hit(back, () => { _view = "market"; _scrollY = 0; Invalidate(); });
         y += 42;
-        using (var f = new Font("Segoe UI Semibold", 21f)) g.DrawString("Plugin erstellen", f, new SolidBrush(t.Text), Pad, y);
+        using (var f = new Font("Segoe UI Semibold", 21f))
+        using (var tb = new SolidBrush(t.Text))
+            g.DrawString("Plugin mit Coding-Agent erstellen", f, tb, Pad, y);
         y += 34;
-        using (var f = new Font("Segoe UI", 9.5f)) g.DrawString("Erstelle ein .crispplugin, teste es lokal und reiche es direkt im passenden Repo ein.", f, new SolidBrush(t.Muted), Pad, y);
+        using (var f = new Font("Segoe UI", 9.5f))
+        using (var mb = new SolidBrush(t.Muted))
+            g.DrawString("Beschreibe das Plugin. CrispLauncher erzeugt dir einen fertigen Prompt für OpenCode, Claude Code oder Codex.", f, mb, Pad, y);
         y += 28;
 
-        int gap = 16;
-        int leftW = (int)((ClientSize.Width - Pad * 2 - gap) * 0.56);
+        int gap = 18;
+        int leftW = (int)((ClientSize.Width - Pad * 2 - gap) * 0.44);
         int rightW = ClientSize.Width - Pad * 2 - gap - leftW;
         int leftX = Pad; int rightX = Pad + leftW + gap;
-        int boxH = 500;
+        int boxH = 430;
 
+        // Left: inputs
         var formBox = new Rectangle(leftX, y, leftW, boxH);
         DrawCardShell(g, formBox, false);
-        using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Plugin-Manifest", f, new SolidBrush(t.Text), leftX + 18, y + 14);
+        using (var f = new Font("Segoe UI Semibold", 11.5f))
+        using (var tb = new SolidBrush(t.Text))
+            g.DrawString("1) Plugin beschreiben", f, tb, leftX + 18, y + 14);
 
-        int fy = y + 42;
-        fy = DrawField(g, leftX + 18, fy, (leftW - 48) / 2, "Name", "name");
-        fy = DrawField(g, leftX + 18 + (leftW - 48) / 2 + 12, fy - 56, (leftW - 48) / 2, "ID (kleinbuchstaben)", "id");
-
-        using (var lf = new Font("Segoe UI", 8.5f)) g.DrawString("Ziel-App (Repo-Routing)", lf, new SolidBrush(t.Muted), leftX + 18, fy);
+        int fy = y + 44;
+        using (var lf = new Font("Segoe UI", 8.5f))
+        using (var lb = new SolidBrush(t.Muted))
+            g.DrawString("Ziel-App", lf, lb, leftX + 18, fy);
         fy += 18;
         string[] targets = ["CrispRun", "CrispShot", "CrispDock", "CrispLauncher"];
         int tx = leftX + 18;
@@ -943,118 +946,104 @@ public sealed class MainForm : Form
             bool active = _form["target"] == trg;
             using var bf = new Font("Segoe UI", 8.5f, active ? FontStyle.Bold : FontStyle.Regular);
             var w = (int)g.MeasureString(trg, bf).Width + 20;
-            var r = new Rectangle(tx, fy, w, 26);
-            using (var b = new SolidBrush(active ? t.AccentSoft : t.Bg2)) FillRound(g, b, r, 7);
-            using (var p = new Pen(active ? t.Accent : t.Border)) DrawRound(g, p, r, 7);
-            g.DrawString(trg, bf, new SolidBrush(active ? t.Accent : t.Text2), r.X + 10, r.Y + 5);
+            var r = new Rectangle(tx, fy, w, 28);
+            using (var bb = new SolidBrush(active ? t.AccentSoft : t.Surface)) FillRound(g, bb, r, 8);
+            using (var bp = new Pen(active ? t.Accent : t.Border)) DrawRound(g, bp, r, 8);
+            using (var btb = new SolidBrush(active ? t.Accent : t.Text2)) g.DrawString(trg, bf, btb, r.X + 10, r.Y + 6);
             var tcopy = trg; Hit(r, () => { _form["target"] = tcopy; Invalidate(); });
             tx += w + 8;
+            if (tx > leftX + leftW - 30) { tx = leftX + 18; fy += 34; }
         }
-        fy += 36;
-        fy = DrawField(g, leftX + 18, fy, (leftW - 48) / 2, "Kategorie", "category");
-        fy = DrawField(g, leftX + 18 + (leftW - 48) / 2 + 12, fy - 56, (leftW - 48) / 2, "Autor", "author");
-        fy = DrawField(g, leftX + 18, fy, (leftW - 48) / 2, "Version", "version");
-        fy = DrawField(g, leftX + 18 + (leftW - 48) / 2 + 12, fy - 56, (leftW - 48) / 2, "Trigger / Prefix", "trigger");
-        using (var lf = new Font("Segoe UI", 8.5f)) g.DrawString("Entry-Type", lf, new SolidBrush(t.Muted), leftX + 18, fy);
-        fy += 18;
-        string[] types = ["command", "workflow", "preset", "theme"];
-        tx = leftX + 18;
-        foreach (var et in types)
-        {
-            bool active = _form["entryType"] == et;
-            using var bf = new Font("Segoe UI", 8.5f, active ? FontStyle.Bold : FontStyle.Regular);
-            var w = (int)g.MeasureString(et, bf).Width + 20;
-            var r = new Rectangle(tx, fy, w, 26);
-            using (var b = new SolidBrush(active ? t.AccentSoft : t.Bg2)) FillRound(g, b, r, 7);
-            using (var p = new Pen(active ? t.Accent : t.Border)) DrawRound(g, p, r, 7);
-            g.DrawString(et, bf, new SolidBrush(active ? t.Accent : t.Text2), r.X + 10, r.Y + 5);
-            var c = et; Hit(r, () => { _form["entryType"] = c; Invalidate(); });
-            tx += w + 8;
-        }
-        fy += 36;
-        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Beschreibung & Anwendungsfall", "desc", 46);
-        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Script / Payload (JSON)", "payload", 64);
+        fy += 40;
 
-        int ay = Math.Max(fy + 14, formBox.Bottom - 48);
-        var testBtn = new Rectangle(leftX + 18, ay, 160, 32);
-        DrawPrimaryButton(g, testBtn, "Lokal installieren");
-        Hit(testBtn, InstallLocalPlugin);
-        var exportBtn = new Rectangle(testBtn.Right + 8, ay, 140, 32);
-        DrawSecondaryButton(g, exportBtn, "Als .crispplugin export");
-        Hit(exportBtn, ExportLocalPlugin);
-        var ghBtn = new Rectangle(exportBtn.Right + 8, ay, 150, 32);
-        DrawSecondaryButton(g, ghBtn, "Auf GitHub einreichen");
-        Hit(ghBtn, SubmitToGitHub);
+        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Plugin-Name", "name", 32);
+        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Trigger / Befehl (optional)", "trigger", 32);
+        fy = DrawField(g, leftX + 18, fy, leftW - 36, "Kurzbeschreibung / Was soll das Plugin tun?", "desc", 120);
 
-        // right preview
+        using (var hintF = new Font("Segoe UI", 8.5f))
+        using (var hintB = new SolidBrush(t.Muted))
+            g.DrawString("Der Prompt enthält Repo-Pfad, Plugin-Schnittstelle, Design-Regeln und Build/Push-Schritte.", hintF, hintB, new RectangleF(leftX + 18, fy + 6, leftW - 36, 34));
+
+        // Right: agent + prompt
         var prevBox = new Rectangle(rightX, y, rightW, boxH);
         DrawCardShell(g, prevBox, false);
-        using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Live-Vorschau", f, new SolidBrush(t.Text), rightX + 18, y + 14);
+        using (var f = new Font("Segoe UI Semibold", 11.5f))
+        using (var tb = new SolidBrush(t.Text))
+            g.DrawString("2) Prompt für Coding-Agent", f, tb, rightX + 18, y + 14);
 
-        // preview as finished marketplace card
-        var previewPlugin = BuildPluginFromForm();
-        previewPlugin.IsInstalled = false;
-        var mini = new Rectangle(rightX + 18, y + 44, rightW - 36, 168);
-        // draw the real marketplace card look
-        DrawPreviewPluginCard(g, mini, previewPlugin);
+        using (var lf = new Font("Segoe UI", 8.5f))
+        using (var lb = new SolidBrush(t.Muted))
+            g.DrawString("Coding-Agent auswählen", lf, lb, rightX + 18, y + 44);
+        string[] agents = ["OpenCode", "Claude Code", "Codex"];
+        int ax = rightX + 18;
+        for (int i = 0; i < agents.Length; i++)
+        {
+            var agent = agents[i];
+            bool active = _agent == agent;
+            using var bf = new Font("Segoe UI", 8.8f, active ? FontStyle.Bold : FontStyle.Regular);
+            int w = (int)g.MeasureString(agent, bf).Width + 22;
+            var r = new Rectangle(ax, y + 62, w, 28);
+            using (var bb = new SolidBrush(active ? t.AccentSoft : t.Surface)) FillRound(g, bb, r, 8);
+            using (var bp = new Pen(active ? t.Accent : t.Border)) DrawRound(g, bp, r, 8);
+            using (var btb = new SolidBrush(active ? t.Accent : t.Text2)) g.DrawString(agent, bf, btb, r.X + 11, r.Y + 5);
+            var acopy = agent;
+            Hit(r, () => { _agent = acopy; Invalidate(); });
+            ax += w + 8;
+        }
 
-        var repo = RepoForTarget(_form["target"]);
-        using (var rf = new Font("Segoe UI", 8.8f)) g.DrawString($"Ziel-Repository: github.com/{repo}", rf, new SolidBrush(t.Muted), rightX + 18, y + 226);
+        var promptRect = new Rectangle(rightX + 18, y + 102, rightW - 36, boxH - 170);
+        using (var bb = new SolidBrush(t.IsDark ? Color.FromArgb(255, 18, 18, 20) : Color.FromArgb(255, 250, 250, 252))) FillRound(g, bb, promptRect, 10);
+        using (var bp = new Pen(t.Border)) DrawRound(g, bp, promptRect, 10);
+        var prompt = BuildAgentPrompt();
+        using (var pf = new Font("Consolas", 8.2f))
+        using (var pb = new SolidBrush(t.Text2))
+        {
+            // Draw prompt with clipping (live generated, read-only)
+            var state = g.Save();
+            g.SetClip(promptRect, System.Drawing.Drawing2D.CombineMode.Intersect);
+            g.DrawString(prompt, pf, pb, new RectangleF(promptRect.X + 12, promptRect.Y + 10, promptRect.Width - 24, promptRect.Height - 20));
+            g.Restore(state);
+        }
 
-        var json = BuildPluginJson();
-        using (var jf = new Font("Consolas", 8.2f)) g.DrawString(json, jf, new SolidBrush(t.Text2), new RectangleF(rightX + 18, y + 248, rightW - 36, boxH - 270));
+        var copyBtn = new Rectangle(rightX + 18, y + boxH - 54, 160, 34);
+        DrawPrimaryButton(g, copyBtn, "Prompt kopieren");
+        Hit(copyBtn, CopyAgentPrompt);
+
+        var issueBtn = new Rectangle(copyBtn.Right + 10, y + boxH - 54, 230, 34);
+        DrawSecondaryButton(g, issueBtn, "Als .crispplugin / GitHub-Idee teilen");
+        Hit(issueBtn, OpenAgentIdeaIssue);
 
         if (!string.IsNullOrWhiteSpace(_submitStatus))
         {
             var sb = new Rectangle(leftX, y + boxH + 10, leftW, 34);
             using (var b = new SolidBrush(_submitOk ? Color.FromArgb(28, t.Success) : Color.FromArgb(28, t.Danger))) FillRound(g, b, sb, 10);
-            using (var f = new Font("Segoe UI", 9f)) g.DrawString(_submitStatus, f, new SolidBrush(_submitOk ? t.Success : t.Danger), sb.X + 12, sb.Y + 8);
+            using (var f = new Font("Segoe UI", 9f))
+            using (var tb = new SolidBrush(_submitOk ? t.Success : t.Danger))
+                g.DrawString(_submitStatus, f, tb, sb.X + 12, sb.Y + 8);
         }
 
-        return y + boxH + 56;
-    }
-
-    private void DrawPreviewPluginCard(Graphics g, Rectangle r, CrispPlugin plugin)
-    {
-        var t = ThemeService.Current;
-        // mini shell
-        using (var b = new SolidBrush(t.IsDark ? Color.FromArgb(255, 14, 19, 29) : Color.FromArgb(255, 246, 248, 251))) FillRound(g, b, r, 14);
-        using (var p = new Pen(t.Border)) DrawRound(g, p, r, 14);
-        if (t.IsDark) { using var hp = new Pen(Color.FromArgb(120, t.TopHighlight)); g.DrawLine(hp, r.X + 14, r.Y + 1, r.Right - 14, r.Y + 1); }
-
-        using var catFont = new Font("Segoe UI", 8f);
-        var catText = string.IsNullOrWhiteSpace(plugin.Category) ? "Kategorie" : plugin.Category;
-        var catW = (int)g.MeasureString(catText, catFont).Width + 14;
-        var catRect = new Rectangle(r.X + 16, r.Y + 14, catW, 20);
-        using (var cb = new SolidBrush(t.IsDark ? Color.FromArgb(255, 26, 34, 48) : Color.FromArgb(255, 238, 242, 247))) FillRound(g, cb, catRect, 6);
-        using (var cp = new Pen(t.Border)) DrawRound(g, cp, catRect, 6);
-        using (var ctb = new SolidBrush(t.Muted)) g.DrawString(catText, catFont, ctb, catRect.X + 7, catRect.Y + 3);
-        using (var sf = new Font("Segoe UI", 8.5f)) { var st = "Verfügbar"; var sw = (int)g.MeasureString(st, sf).Width; g.DrawString(st, sf, new SolidBrush(t.Muted), r.Right - 16 - sw, r.Y + 16); }
-
-        using (var nf = new Font("Segoe UI Semibold", 12.5f)) g.DrawString(string.IsNullOrWhiteSpace(plugin.Name) ? "Plugin-Name" : plugin.Name, nf, new SolidBrush(t.Text), r.X + 16, r.Y + 42);
-        using (var tf = new Font("Segoe UI", 8.5f)) g.DrawString(string.IsNullOrWhiteSpace(plugin.TargetApp) ? "CrispRun" : plugin.TargetApp, tf, new SolidBrush(t.Muted), r.X + 16, r.Y + 66);
-        using (var df = new Font("Segoe UI", 9f)) g.DrawString(string.IsNullOrWhiteSpace(plugin.Description) ? "Beschreibung erscheint hier." : plugin.Description, df, new SolidBrush(t.Text2), new RectangleF(r.X + 16, r.Y + 86, r.Width - 32, 38));
-        int by = r.Bottom - 44;
-        using (var mf = new Font("Segoe UI", 8.5f)) g.DrawString($"von {(string.IsNullOrWhiteSpace(plugin.Author) ? "Autor" : plugin.Author)}  ·  v{(string.IsNullOrWhiteSpace(plugin.Version) ? "1.0.0" : plugin.Version)}", mf, new SolidBrush(t.Muted), r.X + 16, by + 8);
-        var installR = new Rectangle(r.Right - 16 - 120, by, 120, 32);
-        DrawPrimaryButton(g, installR, "Installieren");
+        return y + boxH + 28;
     }
 
     private int DrawField(Graphics g, int x, int y, int w, string label, string key, int height = 32)
     {
         var t = ThemeService.Current;
-        using (var lf = new Font("Segoe UI", 8.5f)) g.DrawString(label, lf, new SolidBrush(t.Muted), x, y);
+        using (var lf = new Font("Segoe UI", 8.5f))
+        using (var lb = new SolidBrush(t.Muted))
+            g.DrawString(label, lf, lb, x, y);
         var box = new Rectangle(x, y + 18, w, height);
         bool active = _activeField == key;
-        using (var b = new SolidBrush(t.IsDark ? Color.FromArgb(255, 14, 19, 29) : Color.FromArgb(255, 246, 248, 251))) FillRound(g, b, box, 8);
+        using (var b = new SolidBrush(t.IsDark ? Color.FromArgb(255, 24, 24, 28) : Color.FromArgb(255, 250, 250, 252))) FillRound(g, b, box, 8);
         using (var p = new Pen(active ? t.Accent : t.Border)) DrawRound(g, p, box, 8);
         var val = _form.TryGetValue(key, out var v) ? v : "";
         var display = val + (active ? "|" : "");
-        using (var f = new Font(key == "payload" ? "Consolas" : "Segoe UI", 9f))
-            g.DrawString(display, f, new SolidBrush(t.Text), new RectangleF(box.X + 10, box.Y + 7, box.Width - 20, box.Height - 10));
+        using (var f = new Font("Segoe UI", 9f))
+        using (var tb = new SolidBrush(t.Text))
+            g.DrawString(display, f, tb, new RectangleF(box.X + 10, box.Y + 7, box.Width - 20, box.Height - 10));
         Hit(box, () => { _activeField = key; _searchFocused = false; Invalidate(); }, "field", key);
-        return y + 18 + height + 6;
+        return y + 18 + height + 8;
     }
+
     private int DrawSettings(Graphics g, int y)
     {
         var t = ThemeService.Current;
@@ -1240,7 +1229,6 @@ public sealed class MainForm : Form
     };
 
     private string BuildPluginJson() => JsonSerializer.Serialize(BuildPluginFromForm(), new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-    private static string RepoForTarget(string target) => target switch { "CrispShot" => "silasnetwin/CrispShot", "CrispDock" => "silasnetwin/CrispDock", "CrispRun" => "silasnetwin/CrispRun", _ => "silasnetwin/CrispLauncher" };
 
     private void InstallLocalPlugin()
     {
@@ -1314,6 +1302,138 @@ public sealed class MainForm : Form
         ExitApp();
     }
 
+    private void ShowToast(string message)
+    {
+        _toast = message;
+        _toastUntil = DateTime.UtcNow.AddMilliseconds(2200);
+        Invalidate();
+        var t = new System.Windows.Forms.Timer { Interval = 2200 };
+        t.Tick += (_, _) => { t.Stop(); t.Dispose(); if (DateTime.UtcNow >= _toastUntil) { _toast = ""; Invalidate(); } };
+        t.Start();
+    }
+
+    private void DrawToast(Graphics g)
+    {
+        if (string.IsNullOrWhiteSpace(_toast) || DateTime.UtcNow > _toastUntil) return;
+        var t = ThemeService.Current;
+        using var f = new Font("Segoe UI Semibold", 9.5f);
+        var sz = g.MeasureString(_toast, f);
+        int w = (int)sz.Width + 28;
+        int h = 36;
+        var r = new Rectangle((ClientSize.Width - w) / 2, ClientSize.Height - h - 24, w, h);
+        using (var sb = new SolidBrush(Color.FromArgb(40, 0, 0, 0))) FillRound(g, sb, new Rectangle(r.X + 2, r.Y + 2, r.Width, r.Height), 10);
+        using (var b = new SolidBrush(t.IsDark ? Color.FromArgb(245, 44, 44, 48) : Color.FromArgb(245, 255, 255, 255))) FillRound(g, b, r, 10);
+        using (var p = new Pen(t.Border)) DrawRound(g, p, r, 10);
+        using (var tb = new SolidBrush(t.Text))
+        {
+            var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(_toast, f, tb, r, sf);
+        }
+    }
+
+    private static string RepoForTarget(string target) => target switch { "CrispShot" => "silasnetwin/CrispShot", "CrispDock" => "silasnetwin/CrispDock", "CrispRun" => "silasnetwin/CrispRun", _ => "silasnetwin/CrispLauncher" };
+    private static string RepoPathForTarget(string target) => $"C:\\Users\\silas\\Documents\\dev\\{target}";
+
+    private string BuildAgentPrompt()
+    {
+        var target = string.IsNullOrWhiteSpace(_form["target"]) ? "CrispRun" : _form["target"];
+        var name = string.IsNullOrWhiteSpace(_form["name"]) ? "Neues Plugin" : _form["name"].Trim();
+        var trigger = string.IsNullOrWhiteSpace(_form["trigger"]) ? "(kein Trigger / UI-Button)" : _form["trigger"].Trim();
+        var desc = string.IsNullOrWhiteSpace(_form["desc"]) ? "Beschreibe hier die gewünschte Funktion." : _form["desc"].Trim();
+        var repo = RepoForTarget(target);
+        var repoPath = RepoPathForTarget(target);
+        var agent = string.IsNullOrWhiteSpace(_agent) ? "OpenCode" : _agent;
+
+        return
+$@"Du bist ein Senior C#/.NET Engineer. Baue ein echtes, produktionsreifes CrispSuite-Plugin/Feature für {target}.
+
+## Ziel
+- Plugin/Feature-Name: {name}
+- Ziel-App: {target}
+- Lokaler Repo-Pfad: {repoPath}
+- GitHub Repo: https://github.com/{repo}
+- Trigger/Befehl: {trigger}
+- Kurzbeschreibung: {desc}
+
+## Harte Anforderungen
+1. Arbeite direkt im lokalen Repo unter {repoPath} (bestehende Architektur respektieren, keine unnötigen Abhängigkeiten).
+2. Implementiere die Funktion als echte C#-Lösung (kein Fake-JSON, keine externen Binaries, keine zusätzlichen Runtime-Downloads).
+3. Plugin-/Integrationsvertrag beachten:
+   - %AppData%\CrispSuite\active-plugins.json als Quelle für aktive Plugins.
+   - Plugin-Model/Runtime in der Ziel-App konsistent anbinden (PluginRuntime/PluginService/Settings je nach App).
+   - UI-Anbindung in {target} sauber integrieren (Command/Workflow/Preset/Theme je nach Bedarf).
+   - Wenn sinnvoll, kompatible .crispplugin-Manifest-Metadaten erzeugen (id, name, targetApp, version, author, category, entryType, triggerPrefix, description).
+4. Design 1:1 CrispSuite Unified Fluent:
+   - Light Mode: Bg #F5F5F7, Surface #FFFFFF, Border #E2E2E7, Text #1D1D1F, Muted #6E6E73, Primary #1D1D1F/#FFFFFF.
+   - Dark Mode (Anthrazit, kein Blaustich): Bg #161618, Surface #202024, Border #303036, Text #F5F5F7, Muted #98989F, Primary #F5F5F7/#161618.
+   - Gleiche Geometrie, Abstände, Radien (12px Cards), Typografie in Light/Dark.
+5. Stabilität: kein GDI+-Crash, in Custom-Paint try/catch, keine Zero-Size Brushes/Rects, using für GDI-Objekte.
+6. Performance: kein unnötiger Background-Timer, niedriger Idle-RAM, UI bleibt responsiv.
+
+## Umsetzungsschritte
+- Analysiere den bestehenden Code in {repoPath} und finde die richtige Integrationsstelle.
+- Implementiere die Funktion end-to-end (Logik + UI + Settings/Persistenz falls nötig).
+- Baue die App als Single-File Release:
+  dotnet publish {target}.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o C:\Users\silas\{target}
+- Kopiere/lege die finale EXE nach C:\Users\silas\{target}\{target}.exe.
+- Committe und pushe die Änderungen nach https://github.com/{repo} (aussagekräftige Commit-Message, Version bump falls passend).
+
+## Ausgabeformat
+- Kurzer Plan
+- Geänderte Dateien
+- Was genau implementiert wurde
+- Build-/Publish-Befehl und Ergebnis
+- Git Commit + Push Ergebnis
+- Offene Punkte / Risiken (falls vorhanden)";
+    }
+
+    private void CopyAgentPrompt()
+    {
+        try
+        {
+            var prompt = BuildAgentPrompt();
+            Clipboard.SetText(prompt);
+            ShowToast($"Prompt für {_agent} kopiert!");
+        }
+        catch (Exception ex)
+        {
+            ShowToast("Kopieren fehlgeschlagen: " + ex.Message);
+        }
+    }
+
+    private void OpenAgentIdeaIssue()
+    {
+        try
+        {
+            var target = string.IsNullOrWhiteSpace(_form["target"]) ? "CrispRun" : _form["target"];
+            var name = string.IsNullOrWhiteSpace(_form["name"]) ? "Plugin-Idee" : _form["name"].Trim();
+            var desc = string.IsNullOrWhiteSpace(_form["desc"]) ? "" : _form["desc"].Trim();
+            var trigger = string.IsNullOrWhiteSpace(_form["trigger"]) ? "(keiner)" : _form["trigger"].Trim();
+            var repo = RepoForTarget(target);
+            var title = Uri.EscapeDataString($"[Plugin Idea] {name} ({target})");
+            var body = Uri.EscapeDataString(
+$@"## Plugin-Idee / .crispplugin
+- **Name:** {name}
+- **Ziel-App:** {target}
+- **Trigger:** {trigger}
+
+## Beschreibung
+{desc}
+
+## Generierter Agent-Prompt
+```text
+{BuildAgentPrompt()}
+```
+
+---
+*Erstellt über CrispLauncher v{UpdateManager.CurrentVersion} Plugin-Agent-Generator.*");
+            var url = $"https://github.com/{repo}/issues/new?title={title}&labels={Uri.EscapeDataString("plugin-submission")}&body={body}";
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            ShowToast("GitHub-Issue geöffnet.");
+        }
+        catch (Exception ex) { ShowToast("GitHub konnte nicht geöffnet werden: " + ex.Message); }
+    }
+
     // Helpers
     private static List<FeatureCard> GetFeatures(string appName) => appName switch
     {
@@ -1365,20 +1485,32 @@ public sealed class MainForm : Form
 
     private static void FillRound(Graphics g, Brush b, Rectangle r, int radius)
     {
+        if (r.Width <= 0 || r.Height <= 0) return;
         using var path = RoundPath(r, radius);
         g.FillPath(b, path);
     }
     private static void DrawRound(Graphics g, Pen p, Rectangle r, int radius)
     {
-        using var path = RoundPath(new Rectangle(r.X, r.Y, r.Width - 1, r.Height - 1), radius);
+        if (r.Width <= 1 || r.Height <= 1) return;
+        using var path = RoundPath(new Rectangle(r.X, r.Y, r.Width - 1, r.Height - 1), Math.Max(0, radius));
         g.DrawPath(p, path);
     }
     private static GraphicsPath RoundPath(Rectangle r, int radius)
     {
-        int d = radius * 2;
         var path = new GraphicsPath();
+        if (r.Width <= 0 || r.Height <= 0)
+        {
+            path.AddRectangle(new Rectangle(r.X, r.Y, Math.Max(1, r.Width), Math.Max(1, r.Height)));
+            return path;
+        }
+        int d = radius * 2;
         if (d > r.Width) d = r.Width;
         if (d > r.Height) d = r.Height;
+        if (d <= 0)
+        {
+            path.AddRectangle(r);
+            return path;
+        }
         path.AddArc(r.X, r.Y, d, d, 180, 90);
         path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
         path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);

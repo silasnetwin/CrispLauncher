@@ -10,9 +10,9 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>CrispLauncher</AssemblyName>
     <RootNamespace>CrispLauncher</RootNamespace>
-    <Version>4.1.0</Version>
-    <AssemblyVersion>4.1.0.0</AssemblyVersion>
-    <FileVersion>4.1.0.0</FileVersion>
+    <Version>5.0.0</Version>
+    <AssemblyVersion>5.0.0.0</AssemblyVersion>
+    <FileVersion>5.0.0.0</FileVersion>
     <Product>CrispLauncher</Product>
     <Description>CrispSuite hub and plugin marketplace for Windows 11</Description>
     <PublishSingleFile>true</PublishSingleFile>
@@ -32,4 +32,3 @@
   </ItemGroup>
 
 </Project>
-

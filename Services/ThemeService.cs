@@ -58,65 +58,67 @@ public static class ThemeService
 
     public static bool IsDark(AppTheme theme) => theme == AppTheme.Dark || (theme == AppTheme.System && IsSystemDark());
 
-    public static ThemePalette Dark() => new()
-    {
-        Name = "Dark", IsDark = true,
-        Bg = C("#090C12"),
-        Bg2 = C("#0D1119"),
-        Surface = C("#111622"),
-        SurfaceHover = C("#161C2B"),
-        Border = C("#1E2636"),
-        BorderHover = C("#384663"),
-        TopHighlight = C("#2E3A52"),
-        Text = C("#F8FAFC"),
-        Text2 = C("#CBD5E1"),
-        Muted = C("#94A3B8"),
-        Accent = C("#00D8F6"),
-        AccentSoft = C("#1A00D8F6"),
-        Success = C("#34D399"),
-        Danger = C("#F87171"),
-        PrimaryBtn = C("#F8FAFC"),
-        PrimaryBtnHover = C("#E2E8F0"),
-        PrimaryBtnText = C("#090C12"),
-        SecondaryBtn = C("#161C28"),
-        SecondaryBtnBorder = C("#283246"),
-        SecondaryBtnText = C("#CBD5E1")
-    };
-
+    // Neutral Studio White (1:1 mirror with Dark)
     public static ThemePalette Light() => new()
     {
         Name = "Light", IsDark = false,
-        Bg = C("#EEF1F6"),
-        Bg2 = C("#F8FAFC"),
+        Bg = C("#F5F5F7"),
+        Bg2 = C("#FFFFFF"),
         Surface = C("#FFFFFF"),
-        SurfaceHover = C("#F7F9FC"),
-        Border = C("#D5DCE6"),
-        BorderHover = C("#B8C4D6"),
+        SurfaceHover = C("#FAFAFC"),
+        Border = C("#E2E2E7"),
+        BorderHover = C("#C7C7CC"),
         TopHighlight = C("#FFFFFF"),
-        Text = C("#0F172A"),
-        Text2 = C("#334155"),
-        Muted = C("#64748B"),
-        Accent = C("#007AFF"),
-        AccentSoft = C("#14007AFF"),
-        Success = C("#059669"),
-        Danger = C("#DC2626"),
-        PrimaryBtn = C("#007AFF"),
-        PrimaryBtnHover = C("#1A86FF"),
+        Text = C("#1D1D1F"),
+        Text2 = C("#3A3A3C"),
+        Muted = C("#6E6E73"),
+        Accent = C("#1D1D1F"),
+        AccentSoft = C("#141D1D1F"),
+        Success = C("#248A5A"),
+        Danger = C("#D64545"),
+        PrimaryBtn = C("#1D1D1F"),
+        PrimaryBtnHover = C("#3A3A3C"),
         PrimaryBtnText = C("#FFFFFF"),
-        SecondaryBtn = C("#F2F5F9"),
-        SecondaryBtnBorder = C("#D5DCE6"),
-        SecondaryBtnText = C("#334155")
+        SecondaryBtn = C("#F2F2F7"),
+        SecondaryBtnBorder = C("#D1D1D6"),
+        SecondaryBtnText = C("#1D1D1F")
+    };
+
+    // Neutral Anthracite (1:1 mirror with Light, no blue tint)
+    public static ThemePalette Dark() => new()
+    {
+        Name = "Dark", IsDark = true,
+        Bg = C("#161618"),
+        Bg2 = C("#1C1C1F"),
+        Surface = C("#202024"),
+        SurfaceHover = C("#26262B"),
+        Border = C("#303036"),
+        BorderHover = C("#44444C"),
+        TopHighlight = C("#3C3C43"),
+        Text = C("#F5F5F7"),
+        Text2 = C("#D8D8DC"),
+        Muted = C("#98989F"),
+        Accent = C("#F5F5F7"),
+        AccentSoft = C("#1AF5F5F7"),
+        Success = C("#4CCB8A"),
+        Danger = C("#F06A6A"),
+        PrimaryBtn = C("#F5F5F7"),
+        PrimaryBtnHover = C("#E5E5EA"),
+        PrimaryBtnText = C("#161618"),
+        SecondaryBtn = C("#2A2A2F"),
+        SecondaryBtnBorder = C("#3A3A40"),
+        SecondaryBtnText = C("#F5F5F7")
     };
 
     public static ThemePalette MidnightOled() => new()
     {
         Name = "Midnight OLED", IsDark = true,
-        Bg = C("#000000"), Bg2 = C("#05070B"), Surface = C("#0A0D12"), SurfaceHover = C("#121720"),
-        Border = C("#1C2430"), BorderHover = C("#334155"), TopHighlight = C("#263044"),
-        Text = C("#F5F7FA"), Text2 = C("#CBD5E1"), Muted = C("#8A94A6"),
+        Bg = C("#000000"), Bg2 = C("#0A0A0A"), Surface = C("#111111"), SurfaceHover = C("#181818"),
+        Border = C("#2A2A2A"), BorderHover = C("#3A3A3A"), TopHighlight = C("#3C3C3C"),
+        Text = C("#F5F5F7"), Text2 = C("#D8D8DC"), Muted = C("#98989F"),
         Accent = C("#00E5FF"), AccentSoft = C("#1A00E5FF"), Success = C("#39FFB6"), Danger = C("#FF6B7A"),
-        PrimaryBtn = C("#F8FAFC"), PrimaryBtnHover = C("#E2E8F0"), PrimaryBtnText = C("#05070B"),
-        SecondaryBtn = C("#111722"), SecondaryBtnBorder = C("#243047"), SecondaryBtnText = C("#CBD5E1")
+        PrimaryBtn = C("#F5F5F7"), PrimaryBtnHover = C("#E5E5EA"), PrimaryBtnText = C("#0A0A0A"),
+        SecondaryBtn = C("#1A1A1A"), SecondaryBtnBorder = C("#333333"), SecondaryBtnText = C("#F5F5F7")
     };
 
     public static ThemePalette ArcticFrost() => new()
@@ -144,10 +146,10 @@ public static class ThemeService
             using var doc = System.Text.Json.JsonDocument.Parse(json);
             var r = doc.RootElement;
             string? name = r.TryGetProperty("name", out var n) ? n.GetString() : null;
-            string bg = Get(r, "bg", "#090C12");
-            string surface = Get(r, "surface", "#111622");
-            string accent = Get(r, "accent", "#00D8F6");
-            string text = Get(r, "text", "#F8FAFC");
+            string bg = Get(r, "bg", "#161618");
+            string surface = Get(r, "surface", "#202024");
+            string accent = Get(r, "accent", "#F5F5F7");
+            string text = Get(r, "text", "#F5F5F7");
             string? bg2 = r.TryGetProperty("bg2", out var b2) ? b2.GetString() : null;
             string? border = r.TryGetProperty("border", out var bo) ? bo.GetString() : null;
             string? muted = r.TryGetProperty("muted", out var mu) ? mu.GetString() : null;
@@ -158,25 +160,25 @@ public static class ThemeService
             {
                 Name = name ?? "Custom", IsDark = dark,
                 Bg = bgC,
-                Bg2 = bg2 is not null ? C(bg2) : (dark ? ControlPaint.Light(bgC, 0.12f) : ControlPaint.Dark(bgC, 0.03f)),
+                Bg2 = bg2 is not null ? C(bg2) : (dark ? ControlPaint.Light(bgC, 0.08f) : ControlPaint.Dark(bgC, 0.03f)),
                 Surface = surfaceC,
-                SurfaceHover = dark ? ControlPaint.Light(surfaceC, 0.12f) : ControlPaint.Dark(surfaceC, 0.03f),
-                Border = border is not null ? C(border) : (dark ? ControlPaint.Light(surfaceC, 0.22f) : ControlPaint.Dark(surfaceC, 0.08f)),
-                BorderHover = dark ? ControlPaint.Light(surfaceC, 0.40f) : ControlPaint.Dark(surfaceC, 0.16f),
-                TopHighlight = dark ? ControlPaint.Light(surfaceC, 0.30f) : Color.White,
+                SurfaceHover = dark ? ControlPaint.Light(surfaceC, 0.10f) : ControlPaint.Dark(surfaceC, 0.02f),
+                Border = border is not null ? C(border) : (dark ? ControlPaint.Light(surfaceC, 0.18f) : ControlPaint.Dark(surfaceC, 0.08f)),
+                BorderHover = dark ? ControlPaint.Light(surfaceC, 0.32f) : ControlPaint.Dark(surfaceC, 0.16f),
+                TopHighlight = dark ? ControlPaint.Light(surfaceC, 0.22f) : Color.White,
                 Text = textC,
-                Text2 = dark ? ControlPaint.Dark(textC, 0.18f) : ControlPaint.Light(textC, 0.35f),
-                Muted = muted is not null ? C(muted) : (dark ? ControlPaint.Dark(textC, 0.40f) : ControlPaint.Light(textC, 0.55f)),
+                Text2 = dark ? ControlPaint.Dark(textC, 0.12f) : ControlPaint.Light(textC, 0.35f),
+                Muted = muted is not null ? C(muted) : (dark ? ControlPaint.Dark(textC, 0.38f) : ControlPaint.Light(textC, 0.55f)),
                 Accent = accentC,
-                AccentSoft = Color.FromArgb(40, accentC),
+                AccentSoft = Color.FromArgb(28, accentC),
                 Success = basePal.Success,
                 Danger = basePal.Danger,
-                PrimaryBtn = dark ? C("#F8FAFC") : C("#0F172A"),
-                PrimaryBtnHover = dark ? C("#E2E8F0") : C("#1E293B"),
-                PrimaryBtnText = dark ? C("#090C12") : C("#F8FAFC"),
-                SecondaryBtn = dark ? ControlPaint.Light(surfaceC, 0.08f) : C("#EEF2F7"),
-                SecondaryBtnBorder = dark ? ControlPaint.Light(surfaceC, 0.25f) : C("#D5DFEA"),
-                SecondaryBtnText = dark ? C("#CBD5E1") : C("#334155")
+                PrimaryBtn = dark ? C("#F5F5F7") : C("#1D1D1F"),
+                PrimaryBtnHover = dark ? C("#E5E5EA") : C("#3A3A3C"),
+                PrimaryBtnText = dark ? C("#161618") : C("#FFFFFF"),
+                SecondaryBtn = dark ? C("#2A2A2F") : C("#F2F2F7"),
+                SecondaryBtnBorder = dark ? C("#3A3A40") : C("#D1D1D6"),
+                SecondaryBtnText = dark ? C("#F5F5F7") : C("#1D1D1F")
             };
         }
         catch { return null; }

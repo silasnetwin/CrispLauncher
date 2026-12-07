@@ -241,24 +241,19 @@ public static class CrispSuiteService
                         if (getIcon(ppv, shinfo.iIcon, 1, out hIcon) == 0 && hIcon != 0)
                         {
                             using var icon = Icon.FromHandle((IntPtr)hIcon);
-                            var bmp = icon.ToBitmap();
+                            using var raw = icon.ToBitmap();
                             DestroyIcon((IntPtr)hIcon);
-                            // ensure requested size
-                            if (bmp.Width != size)
+                            // clone into independent bitmap of requested size (safe for GDI+ lifetime)
+                            var scaled = new Bitmap(size, size);
+                            using (var g = Graphics.FromImage(scaled))
                             {
-                                var scaled = new Bitmap(size, size);
-                                using (var g = Graphics.FromImage(scaled))
-                                {
-                                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                                    g.Clear(Color.Transparent);
-                                    g.DrawImage(bmp, 0, 0, size, size);
-                                }
-                                bmp.Dispose();
-                                return scaled;
+                                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                                g.SmoothingMode = SmoothingMode.AntiAlias;
+                                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                                g.Clear(Color.Transparent);
+                                g.DrawImage(raw, 0, 0, size, size);
                             }
-                            return bmp;
+                            return scaled;
                         }
                     }
                     finally { Marshal.Release(ppv); }
@@ -270,13 +265,15 @@ public static class CrispSuiteService
         try
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
-            using var icon = Icon.ExtractAssociatedIcon(path);
-            if (icon is null) return null;
+            using var extracted = Icon.ExtractAssociatedIcon(path);
+            if (extracted is null) return null;
+            using var icon = new Icon(extracted, size, size);
             var bmp = new Bitmap(size, size);
             using (var g = Graphics.FromImage(bmp))
             {
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.Clear(Color.Transparent);
                 g.DrawIcon(icon, new Rectangle(0, 0, size, size));
             }
