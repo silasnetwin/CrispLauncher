@@ -10,7 +10,7 @@ public static class PluginService
     private static readonly string SuiteDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite");
     private static readonly string PluginsDir = Path.Combine(SuiteDir, "plugins");
     private static readonly string RegistryPath = Path.Combine(SuiteDir, "installed-plugins.json");
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public static List<CrispPlugin> GetMarketplacePlugins()
     {
@@ -171,4 +171,5 @@ public static class PluginService
         new CrispPlugin { Id="crisplauncher-midnight-oled", Name="Midnight OLED Theme Pack", TargetApp="CrispLauncher", Version="1.0.0", Author="silasnetwin", Category="Themes", Description="Tiefschwarzes OLED-Theme mit Neon-Akzenten für CrispLauncher.", EntryType="theme", TriggerPrefix="", ScriptOrPayload="{\"bg\":\"#000000\",\"surface\":\"#0A0A0A\",\"accent\":\"#00E5FF\",\"text\":\"#F5F5F5\"}" }
     };
 }
+
 

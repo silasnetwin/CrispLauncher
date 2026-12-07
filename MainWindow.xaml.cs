@@ -240,7 +240,7 @@ public partial class MainWindow : Window
         PreviewName.Text = string.IsNullOrWhiteSpace(p.Name) ? "Plugin-Name" : p.Name;
         PreviewDesc.Text = string.IsNullOrWhiteSpace(p.Description) ? "Beschreibung erscheint hier." : p.Description;
         PreviewMeta.Text = $"von {(string.IsNullOrWhiteSpace(p.Author) ? "Autor" : p.Author)}  •  v{(string.IsNullOrWhiteSpace(p.Version) ? "1.0.0" : p.Version)}  •  {p.EntryType}";
-        PreviewJson.Text = System.Text.Json.JsonSerializer.Serialize(p, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        PreviewJson.Text = System.Text.Json.JsonSerializer.Serialize(p, new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
     }
 
     private void SubmitFormChanged(object sender, RoutedEventArgs e) => UpdateSubmitPreview();
@@ -347,4 +347,5 @@ public partial class MainWindow : Window
 
     private void SaveSettings() { try { SettingsService.Save(_settings); } catch { } }
 }
+
 
