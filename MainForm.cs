@@ -317,10 +317,11 @@ public sealed class MainForm : Form
     private void Hit(Rectangle r, Action a, string kind = "btn", object? tag = null) => _hits.Add((r, a, kind, tag));
     protected override void OnPaint(PaintEventArgs e)
     {
+        var g = e.Graphics;
+        if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+        var state = g.Save();
         try
         {
-            var g = e.Graphics;
-            if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -350,6 +351,20 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine(ex);
+            try
+            {
+                g.Restore(state);
+                state = g.Save();
+                g.ResetClip();
+                using var f = new Font("Segoe UI", 9f);
+                using var b = new SolidBrush(ThemeService.Current.Danger);
+                g.DrawString("Render-Fehler: " + ex.Message, f, b, Pad, TopNavH + Pad);
+            }
+            catch { }
+        }
+        finally
+        {
+            try { g.Restore(state); } catch { }
         }
     }
 
@@ -753,7 +768,8 @@ public sealed class MainForm : Form
         using var fv = new Font("Segoe UI", 9f);
         g.DrawString(label, fl, new SolidBrush(t.Muted), x, y);
         var labelW = (int)g.MeasureString(label, fl).Width + 8;
-        var vRect = new RectangleF(x + labelW, y, maxW - labelW, 36);
+        var vw = Math.Max(40, maxW - labelW);
+        var vRect = new RectangleF(x + labelW, y, vw, 36);
         g.DrawString(value, fv, new SolidBrush(t.Text2), vRect);
         y += 28;
     }
