@@ -26,12 +26,8 @@ public sealed class LibraryItem
     public bool IsFavorite { get; set; }
     public bool IsManual { get; init; }
 
-    public string KindLabel => Kind switch
-    {
-        LibraryKind.Game => "Spiele",
-        LibraryKind.CrispSuite => "CrispSuite",
-        _ => "Apps"
-    };
-
-    public string SearchKey => $"{Title} {Platform} {KindLabel}".ToLowerInvariant();
+    public string Subtitle => Kind == LibraryKind.CrispSuite ? "CrispSuite" : (Platform == "Windows" ? "App" : Platform);
+    public bool ShowPlatformBadge => Kind == LibraryKind.CrispSuite || Platform is "Steam" or "Epic Games" or "Riot Games" or "Minecraft" or "Xbox" or "GOG" or "Ubisoft" or "EA" or "Battle.net";
+    public string BadgeText => Kind == LibraryKind.CrispSuite ? "CrispSuite" : Platform;
+    public string SearchKey => $"{Title} {Platform} {Kind} {Subtitle}".ToLowerInvariant();
 }

@@ -10,9 +10,9 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>CrispLauncher</AssemblyName>
     <RootNamespace>CrispLauncher</RootNamespace>
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <Version>1.1.1</Version>
+    <AssemblyVersion>1.1.1.0</AssemblyVersion>
+    <FileVersion>1.1.1.0</FileVersion>
     <Product>CrispLauncher</Product>
     <Description>Sleek, ultra-fast Windows 11 game and app launcher</Description>
     <PublishSingleFile>true</PublishSingleFile>
@@ -24,4 +24,5 @@
   </PropertyGroup>
 
 </Project>
+
 

@@ -174,6 +174,7 @@ public partial class MainWindow : Window
         UpdateLastLaunchedUi();
 
         ApplyFiltersAndSort();
+        UpdateQuickLaunchUi();
     }
 
     private void ApplyFiltersAndSort()
@@ -320,20 +321,89 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Play_Click(object sender, RoutedEventArgs e)
+    private void Card_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        e.Handled = true;
+        if (sender is FrameworkElement fe && fe.ContextMenu is System.Windows.Controls.ContextMenu menu)
+        {
+            foreach (var obj in menu.Items)
+            {
+                if (obj is System.Windows.Controls.MenuItem mi) mi.Tag = fe.Tag;
+            }
+        }
+    }
+
+    private void MenuStart_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is LibraryItem item) LaunchItem(item);
+    }
+
+    private void MenuFavorite_Click(object sender, RoutedEventArgs e)
+    {
         if (sender is FrameworkElement fe && fe.Tag is LibraryItem item)
         {
-            LaunchItem(item);
+            ToggleFavorite(item);
+            ApplyFiltersAndSort();
+            UpdateQuickLaunchUi();
         }
+    }
+
+    private void MenuOpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not LibraryItem item) return;
+        try
+        {
+            var path = item.WorkingDirectory;
+            if (string.IsNullOrWhiteSpace(path) && File.Exists(item.ExecutablePath))
+                path = Path.GetDirectoryName(item.ExecutablePath);
+            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+                Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+            else if (File.Exists(item.ExecutablePath))
+                Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"/select,\"{item.ExecutablePath}\"", UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private void MenuRegenCover_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not LibraryItem item) return;
+        CoverService.InvalidateCover(item);
+        item.IconImage = CoverService.GetIcon(item.ExecutablePath, force: true);
+        item.CoverImage = CoverService.GetCover(item, force: true);
+        ApplyFiltersAndSort();
+        UpdateQuickLaunchUi();
+    }
+
+    private void MenuRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not LibraryItem item) return;
+        if (!item.IsManual)
+        {
+            System.Windows.MessageBox.Show("Nur manuell hinzugefügte Einträge können entfernt werden.", "CrispLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        _settings.ManualEntries.RemoveAll(m => string.Equals(m.Path, item.ExecutablePath, StringComparison.OrdinalIgnoreCase) && string.Equals(m.Title, item.Title, StringComparison.OrdinalIgnoreCase));
+        _allItems.Remove(item);
+        SaveSettings();
+        ApplyFiltersAndSort();
+        UpdateQuickLaunchUi();
     }
 
     private void Favorite_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         if (sender is not FrameworkElement fe || fe.Tag is not LibraryItem item) return;
+        ToggleFavorite(item);
+        if (sender is System.Windows.Controls.Button btn)
+        {
+            btn.Content = item.IsFavorite ? "★" : "☆";
+            btn.Foreground = item.IsFavorite ? new SolidColorBrush(MediaColor.FromRgb(255, 209, 102)) : System.Windows.Media.Brushes.White;
+        }
+        SaveSettings();
+        if (_activeTab == "Favorites") ApplyFiltersAndSort();
+    }
 
+    private void ToggleFavorite(LibraryItem item)
+    {
         item.IsFavorite = !item.IsFavorite;
         var key = ItemKey(item);
         if (item.IsFavorite)
@@ -345,16 +415,6 @@ public partial class MainWindow : Window
         {
             _settings.Favorites.RemoveAll(f => string.Equals(f, key, StringComparison.OrdinalIgnoreCase));
         }
-
-        // Update star glyph in the button if we can find it
-        if (sender is System.Windows.Controls.Button btn)
-        {
-            btn.Content = item.IsFavorite ? "★" : "☆";
-            btn.Foreground = item.IsFavorite ? new SolidColorBrush(MediaColor.FromRgb(255, 209, 102)) : System.Windows.Media.Brushes.White;
-        }
-
-        SaveSettings();
-        if (_activeTab == "Favorites") ApplyFiltersAndSort();
     }
 
     private void LaunchItem(LibraryItem item)
@@ -378,19 +438,13 @@ public partial class MainWindow : Window
             };
 
             if (!string.IsNullOrWhiteSpace(item.LaunchArguments))
-            {
                 psi.Arguments = item.LaunchArguments;
-            }
 
             var wd = item.WorkingDirectory;
             if (string.IsNullOrWhiteSpace(wd) && File.Exists(item.ExecutablePath))
-            {
                 wd = Path.GetDirectoryName(item.ExecutablePath) ?? string.Empty;
-            }
             if (!string.IsNullOrWhiteSpace(wd) && Directory.Exists(wd))
-            {
                 psi.WorkingDirectory = wd;
-            }
 
             Process.Start(psi);
 
@@ -399,6 +453,7 @@ public partial class MainWindow : Window
             _settings.LastLaunched[ItemKey(item)] = item.LastLaunched.Value.ToString("o");
             SaveSettings();
             UpdateLastLaunchedUi();
+            UpdateQuickLaunchUi();
 
             if (_settings.MinimizeToTrayAfterLaunch)
             {
@@ -429,12 +484,20 @@ public partial class MainWindow : Window
         LastLaunchedButton.Tag = _lastLaunched;
     }
 
+    private void UpdateQuickLaunchUi()
+    {
+        var recent = _allItems
+            .Where(i => i.LastLaunched.HasValue)
+            .OrderByDescending(i => i.LastLaunched)
+            .Take(5)
+            .ToList();
+        QuickLaunchItems.ItemsSource = recent;
+        QuickLaunchPanel.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void LastLaunched_Click(object sender, RoutedEventArgs e)
     {
-        if (LastLaunchedButton.Tag is LibraryItem item)
-        {
-            LaunchItem(item);
-        }
+        if (LastLaunchedButton.Tag is LibraryItem item) LaunchItem(item);
     }
 
     private void AddManual_Click(object sender, RoutedEventArgs e)
@@ -477,6 +540,7 @@ public partial class MainWindow : Window
         item.CoverImage = CoverService.GetCover(item);
         _allItems.Add(item);
         ApplyFiltersAndSort();
+        UpdateQuickLaunchUi();
     }
 
     private static LibraryKind GuessKind(string path, string title)
@@ -546,17 +610,11 @@ public partial class MainWindow : Window
 
     private static string ItemKey(LibraryItem item)
     {
-        // Stable key for persisted favorites/last-launched
         var basis = !string.IsNullOrWhiteSpace(item.ExecutablePath)
             ? item.Platform + "|" + item.ExecutablePath
             : item.Platform + "|" + item.Title;
         return basis.ToLowerInvariant();
     }
-
-
 }
-
-
-
 
 
