@@ -387,44 +387,60 @@ public sealed class MainForm : Form
         using (var b = new SolidBrush(t.Bg2)) g.FillRectangle(b, 0, 0, ClientSize.Width, TopNavH);
         using (var p = new Pen(t.Border)) g.DrawLine(p, 0, TopNavH - 1, ClientSize.Width, TopNavH - 1);
 
-        // brand
-        var logoRect = new Rectangle(Pad, 11, 34, 34);
+        // Brand (left, vertically centered)
+        var logoRect = new Rectangle(Pad, (TopNavH - 30) / 2, 30, 30);
         DrawAppLogoGlyph(g, logoRect, t.Accent);
-        using (var f = new Font("Segoe UI Semibold", 14.5f)) using (var tb = new SolidBrush(t.Text)) g.DrawString("CrispSuite", f, tb, Pad + 42, 9);
-        using (var f = new Font("Segoe UI", 8.5f)) using (var mb = new SolidBrush(t.Muted)) g.DrawString("Launcher v" + UpdateManager.CurrentVersion, f, mb, Pad + 43, 33);
+        using (var nameFont = new Font("Segoe UI Semibold", 13.5f))
+        using (var nameBrush = new SolidBrush(t.Text))
+            g.DrawString("CrispSuite", nameFont, nameBrush, logoRect.Right + 10, (TopNavH - nameFont.Height) / 2 - 6);
+        using (var verFont = new Font("Segoe UI", 8.2f))
+        using (var verBrush = new SolidBrush(t.Muted))
+            g.DrawString("Launcher v" + UpdateManager.CurrentVersion, verFont, verBrush, logoRect.Right + 11, (TopNavH / 2) + 4);
 
-        // compact theme segmented control (right, 160px total)
-        int segW = 160; int segH = 30; int segX = ClientSize.Width - Pad - segW; int segY = 13;
+        // Theme segment (right, vertically centered)
+        int segW = 168; int segH = 30; int segX = ClientSize.Width - Pad - segW; int segY = (TopNavH - segH) / 2;
         DrawThemeSegment(g, new Rectangle(segX, segY, segW, segH));
 
-        // centered nav pill bar (3 tabs)
+        // Center tabs (flat, no outer container)
         string[] tabs = { "Suite", "Marketplace", "Einstellungen" };
         string[] views = { "home", "market", "settings" };
         using var nf = new Font("Segoe UI", 9.5f);
-        int totalW = 0; int[] widths = new int[tabs.Length];
-        for (int i = 0; i < tabs.Length; i++) { widths[i] = (int)g.MeasureString(tabs[i], nf).Width + 30; totalW += widths[i]; }
-        totalW += 8 * (tabs.Length - 1);
-        int barW = totalW + 12; int barH = 36; int barX = (ClientSize.Width - barW) / 2; int barY = 10;
-        // keep clear of brand and toggle
-        int minX = 220; int maxRight = segX - 16;
+        int[] widths = new int[tabs.Length];
+        int totalW = 0;
+        for (int i = 0; i < tabs.Length; i++) { widths[i] = (int)g.MeasureString(tabs[i], nf).Width + 28; totalW += widths[i]; }
+        totalW += 6 * (tabs.Length - 1);
+
+        int tabH = 32;
+        int barX = (ClientSize.Width - totalW) / 2;
+        int barY = (TopNavH - tabH) / 2;
+        int minX = logoRect.Right + 150;
+        int maxRight = segX - 16;
         if (barX < minX) barX = minX;
-        if (barX + barW > maxRight) barX = Math.Max(minX, maxRight - barW);
-        using (var bb = new SolidBrush(Color.FromArgb(t.IsDark ? 120 : 255, t.Surface))) FillRound(g, bb, new Rectangle(barX, barY, barW, barH), 12);
-        using (var bp = new Pen(t.Border)) DrawRound(g, bp, new Rectangle(barX, barY, barW, barH), 12);
-        int nx = barX + 6;
+        if (barX + totalW > maxRight) barX = Math.Max(minX, maxRight - totalW);
+
+        int nx = barX;
         for (int i = 0; i < tabs.Length; i++)
         {
             bool active = (views[i] == "home" && (_view == "home" || _view == "detail")) || (_view == views[i]) || (views[i] == "market" && _view == "submit");
-            var r = new Rectangle(nx, barY + 4, widths[i], barH - 8);
-            if (active) { using var ab = new SolidBrush(t.AccentSoft); FillRound(g, ab, r, 9); }
-            else if (_hover?.rect == r) { using var hb = new SolidBrush(t.SurfaceHover); FillRound(g, hb, r, 9); }
+            var r = new Rectangle(nx, barY, widths[i], tabH);
+            if (active)
+            {
+                using var ab = new SolidBrush(t.AccentSoft);
+                FillRound(g, ab, r, 8);
+            }
+            else if (_hover?.rect == r)
+            {
+                using var hb = new SolidBrush(t.SurfaceHover);
+                FillRound(g, hb, r, 8);
+            }
+
             using var af = new Font("Segoe UI", 9.5f, active ? FontStyle.Bold : FontStyle.Regular);
             using var tb = new SolidBrush(active ? t.Accent : t.Text2);
             var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.DrawString(tabs[i], af, tb, r, sf);
             var vcopy = views[i];
             Hit(r, () => { _view = vcopy; _scrollY = 0; if (vcopy == "market") LoadMarketplace(); Invalidate(); TrimMemory(); });
-            nx += widths[i] + 4;
+            nx += widths[i] + 6;
         }
     }
 
