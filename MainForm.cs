@@ -435,6 +435,7 @@ public sealed class MainForm : Form
                 _settings.Theme = val;
                 SaveSettings();
                 ThemeService.Apply(ThemeService.Parse(val), null);
+                NativeTrayIcon.SetThemeMode(val);
                 try { var tp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite", "theme.json"); if (File.Exists(tp)) File.Delete(tp); } catch { }
                 Invalidate();
             });
@@ -1161,7 +1162,7 @@ public sealed class MainForm : Form
             if (plugin.TargetApp.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase) && plugin.EntryType.Equals("theme", StringComparison.OrdinalIgnoreCase))
             {
                 var pal = PluginService.GetActiveLauncherThemePalette();
-                if (pal is not null) { _settings.Theme = "Dark"; ThemeService.Apply(AppTheme.Dark, pal); SaveSettings(); }
+                if (pal is not null) { _settings.Theme = "Dark"; ThemeService.Apply(AppTheme.Dark, pal); SaveSettings(); NativeTrayIcon.SetThemeDarkOverride(pal.IsDark); }
             }
             LoadMarketplace(); Invalidate();
         }
@@ -1176,8 +1177,16 @@ public sealed class MainForm : Form
             if (plugin.TargetApp.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase) && plugin.EntryType.Equals("theme", StringComparison.OrdinalIgnoreCase))
             {
                 var pal = PluginService.GetActiveLauncherThemePalette();
-                if (pal is null) ThemeService.Apply(ThemeService.Parse(_settings.Theme), null);
-                else ThemeService.Apply(AppTheme.Dark, pal);
+                if (pal is null)
+                {
+                    ThemeService.Apply(ThemeService.Parse(_settings.Theme), null);
+                    NativeTrayIcon.SetThemeMode(_settings.Theme);
+                }
+                else
+                {
+                    ThemeService.Apply(AppTheme.Dark, pal);
+                    NativeTrayIcon.SetThemeDarkOverride(pal.IsDark);
+                }
             }
             LoadMarketplace(); Invalidate();
         }

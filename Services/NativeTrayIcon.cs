@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace CrispLauncher.Services;
 
@@ -10,6 +11,9 @@ public sealed class NativeTrayIcon : IDisposable
     private bool _added;
     private readonly uint _taskbarRestart;
     private Icon? _icon;
+
+    private static volatile int s_themeMode = 1; // 0=Light, 1=Dark, 2=System
+    private static volatile int s_overrideDark = -1; // -1=none, 0=light, 1=dark
 
     public event EventHandler? OpenRequested;
     public event EventHandler? SettingsRequested;
@@ -32,6 +36,62 @@ public sealed class NativeTrayIcon : IDisposable
             hIcon = _icon?.Handle ?? SystemIcons.Application.Handle
         };
         _added = Shell_NotifyIcon(NIM_ADD, ref _nid);
+    }
+
+    /// <summary>Sets the app theme mode used for the native tray popup menu (Light/Dark/System).</summary>
+    internal static void SetThemeMode(string? mode)
+    {
+        s_overrideDark = -1;
+        s_themeMode = (mode ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "light" => 0,
+            "dark" => 1,
+            "system" => 2,
+            _ => 1
+        };
+        ApplyTheme();
+    }
+
+    /// <summary>Use when a custom theme palette is active: force dark/light for the native menu.</summary>
+    internal static void SetThemeDarkOverride(bool dark)
+    {
+        s_overrideDark = dark ? 1 : 0;
+        ApplyTheme();
+    }
+
+    private static bool ResolveDark()
+    {
+        if (s_overrideDark >= 0) return s_overrideDark == 1;
+        return s_themeMode switch
+        {
+            0 => false,
+            1 => true,
+            _ => IsWindowsDarkMode()
+        };
+    }
+
+    private static bool IsWindowsDarkMode()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            var value = key?.GetValue("AppsUseLightTheme");
+            if (value is int i) return i == 0;
+        }
+        catch { }
+        return true;
+    }
+
+    private static void ApplyTheme()
+    {
+        try
+        {
+            // 2 = ForceDark, 3 = ForceLight (undocumented uxtheme app mode values)
+            SetPreferredAppMode(ResolveDark() ? 2 : 3);
+            FlushMenuThemes();
+        }
+        catch { }
     }
 
     private static Icon? LoadAppIcon()
@@ -74,6 +134,9 @@ public sealed class NativeTrayIcon : IDisposable
         AppendMenu(menu, MF_STRING, CMD_UPDATE, "Nach Updates suchen");
         AppendMenu(menu, MF_SEPARATOR, 0, string.Empty);
         AppendMenu(menu, MF_STRING, CMD_EXIT, "Beenden");
+        // Apply effective app theme right before showing the menu so the native
+        // popup follows the app's Light/Dark/System setting (not the OS theme).
+        ApplyTheme();
         SetForegroundWindow(_window.Handle);
         var cmd = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, pt.X, pt.Y, _window.Handle, IntPtr.Zero);
         DestroyMenu(menu);
@@ -152,5 +215,10 @@ public sealed class NativeTrayIcon : IDisposable
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string lpString);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadIcon(IntPtr hInstance, IntPtr lpIconName);
-}
 
+    [DllImport("uxtheme.dll", EntryPoint = "#135", SetLastError = true)]
+    private static extern int SetPreferredAppMode(int preferredAppMode);
+
+    [DllImport("uxtheme.dll", EntryPoint = "#136", SetLastError = true)]
+    private static extern void FlushMenuThemes();
+}

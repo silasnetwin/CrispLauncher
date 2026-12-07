@@ -20,6 +20,10 @@ internal static class Program
         var theme = Services.ThemeService.Parse(settings.Theme);
         var overrideTheme = Services.PluginService.GetActiveLauncherThemePalette();
         Services.ThemeService.Apply(theme, overrideTheme);
+        if (overrideTheme is not null)
+            Services.NativeTrayIcon.SetThemeDarkOverride(overrideTheme.IsDark);
+        else
+            Services.NativeTrayIcon.SetThemeMode(settings.Theme);
 
         if (argSet.Contains("--uninstall"))
         {
@@ -174,4 +178,5 @@ internal static class MemoryTrim
         try { EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
     }
 }
+
 
