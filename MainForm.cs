@@ -509,16 +509,6 @@ public sealed class MainForm : Form
     private void DrawCardShell(Graphics g, Rectangle r, bool hovered)
     {
         var t = ThemeService.Current;
-        if (!t.IsDark)
-        {
-            // subtle drop shadow for light mode
-            for (int i = 3; i >= 1; i--)
-            {
-                var sr = new Rectangle(r.X + 1, r.Y + i + 1, r.Width - 2, r.Height);
-                using var sb = new SolidBrush(Color.FromArgb(6 + i * 4, 20, 30, 50));
-                FillRound(g, sb, sr, 14);
-            }
-        }
         using (var b = new SolidBrush(hovered ? t.SurfaceHover : t.Surface)) FillRound(g, b, r, 14);
         using (var p = new Pen(hovered ? t.BorderHover : t.Border)) DrawRound(g, p, r, 14);
         if (t.IsDark)
@@ -1111,8 +1101,7 @@ public sealed class MainForm : Form
     {
         if (_menuApp is null || _menuRect.Width == 0) return;
         var t = ThemeService.Current;
-        // shadow
-        for (int i = 4; i >= 1; i--) { var sr = new Rectangle(_menuRect.X + 1, _menuRect.Y + i + 1, _menuRect.Width - 2, _menuRect.Height); using var sb = new SolidBrush(Color.FromArgb(8 + i * 6, 0, 0, 0)); FillRound(g, sb, sr, 10); }
+        // no shadow (flat design)
         using (var b = new SolidBrush(t.IsDark ? Color.FromArgb(255, 20, 27, 39) : Color.White)) FillRound(g, b, _menuRect, 10);
         using (var p = new Pen(t.Border)) DrawRound(g, p, _menuRect, 10);
         foreach (var item in _menuItems)
