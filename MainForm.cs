@@ -13,8 +13,9 @@ namespace CrispLauncher;
 public sealed class MainForm : Form
 {
     private readonly AppSettings _settings;
-    private NativeTrayIcon? _tray;
+    private readonly Action _requestExit;
     private bool _exitRequested;
+    private bool _allowRealClose;
     private readonly System.Windows.Forms.Timer _refreshTimer;
 
     private List<CrispAppEntry> _apps = new();
@@ -33,32 +34,40 @@ public sealed class MainForm : Form
     // submit state
     private readonly Dictionary<string, string> _form = new()
     {
-        ["name"] = "", ["id"] = "", ["target"] = "CrispRun", ["category"] = "Produktivität",
+        ["name"] = "", ["id"] = "", ["target"] = "CrispRun", ["category"] = "Produktivitaet",
         ["author"] = "community", ["version"] = "1.0.0", ["entryType"] = "command",
         ["trigger"] = "", ["desc"] = "", ["payload"] = "{\n  \"action\": \"openUrl\",\n  \"url\": \"https://example.com/?q={query}\"\n}"
     };
     private string _submitStatus = "";
     private bool _submitOk = true;
     private string _activeField = "";
+    private bool _showJsonPreview;
 
     // hit regions
     private readonly List<(Rectangle rect, Action action, string kind, object? tag)> _hits = new();
     private (Rectangle rect, Action action, string kind, object? tag)? _hover;
 
+    // context menu
+    private CrispAppEntry? _menuApp;
+    private CrispPlugin? _menuPlugin;
+    private Rectangle _menuRect;
+    private readonly List<(Rectangle rect, Action action, string label, bool danger)> _menuItems = new();
+
     // layout constants
-    private const int Pad = 24;
-    private const int TopNavH = 72;
+    private const int Pad = 28;
+    private const int TopNavH = 68;
 
-    private readonly EventWaitHandle? _showEvent;
-    private System.Threading.Thread? _showEventThread;
 
-    public MainForm(AppSettings settings, EventWaitHandle? showEvent = null)
+    private int _scrollY = 0;
+    private int _contentHeight = 0;
+
+    public MainForm(AppSettings settings, Action requestExit)
     {
-        _showEvent = showEvent;
+        _requestExit = requestExit;
         _settings = settings;
         Text = "CrispLauncher";
-        Size = new Size(1040, 720);
-        MinimumSize = new Size(980, 640);
+        Size = new Size(960, 640);
+        MinimumSize = new Size(920, 600);
         StartPosition = FormStartPosition.CenterScreen;
         DoubleBuffered = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
@@ -115,7 +124,10 @@ public sealed class MainForm : Form
         _tray.ExitRequested += (_, _) => BeginInvoke(ExitApp);
     }
 
-    private void ShowMainWindow() { Show(); ShowInTaskbar = true; WindowState = FormWindowState.Normal; Activate(); }
+    public void ShowMainWindow() { if (IsDisposed) return; Show(); ShowInTaskbar = true; WindowState = FormWindowState.Normal; Activate(); }
+    public void OpenSettingsView() { _view = "settings"; _scrollY = 0; Invalidate(); }
+    public void TriggerUpdateCheckFromTray() { _ = CheckForUpdatesAsync(false); }
+    public void AllowRealClose() { _allowRealClose = true; }
     private void StartShowEventListener()
     {
         if (_showEvent == null) return;
@@ -153,7 +165,7 @@ public sealed class MainForm : Form
 
     private void SaveSettings() { try { SettingsService.Save(_settings); } catch { } }
 
-    [System.Runtime.InteropServices.DllImport("psapi.dll")]
+    [DllImport("psapi.dll")]
     private static extern bool EmptyWorkingSet(IntPtr hProcess);
 
     private void TrimMemory()
@@ -174,7 +186,6 @@ public sealed class MainForm : Form
         {
             var old = _apps;
             _apps = CrispSuiteService.GetApps();
-            // dispose old icon bitmaps that are no longer used
             foreach (var a in old)
             {
                 try { if (a.IconBitmap is not null && !_apps.Any(n => ReferenceEquals(n.IconBitmap, a.IconBitmap))) a.IconBitmap.Dispose(); } catch { }
@@ -212,9 +223,6 @@ public sealed class MainForm : Form
         });
         _plugins = PluginService.GetMarketplacePlugins();
     }
-
-    private int _scrollY = 0;
-    private int _contentHeight = 0;
 
     private void MainForm_MouseWheel(object? sender, MouseEventArgs e)
     {
@@ -1300,7 +1308,7 @@ public sealed class MainForm : Form
     }
 }
 
-public sealed record FeatureCard(string Icon, string Title, string Text);
+
 
 
 
