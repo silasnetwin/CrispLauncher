@@ -1,0 +1,13 @@
+{
+  "id": "crisplauncher-arctic-frost",
+  "name": "Arctic Frost Theme",
+  "targetApp": "CrispLauncher",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Themes",
+  "description": "Helles Frost-Theme mit kühlen Blau-Akzenten für CrispLauncher.",
+  "entryType": "theme",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"name\":\"Arctic Frost\",\"bg\":\"#EEF5FB\",\"bg2\":\"#F7FBFF\",\"surface\":\"#FFFFFF\",\"border\":\"#D5E6F5\",\"accent\":\"#0A84D6\",\"text\":\"#152033\",\"muted\":\"#6C819A\"}",
+  "enabled": true
+}

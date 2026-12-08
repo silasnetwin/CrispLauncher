@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -19,11 +19,12 @@ public static class PluginService
     public static List<CrispPlugin> GetMarketplacePlugins()
     {
         var installed = LoadRegistry();
+        SyncExternalActivePlugins(installed);
         var catalog = GetCuratedCatalog();
         foreach (var p in catalog)
         {
             var match = installed.FirstOrDefault(i => i.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase));
-            if (match is not null) { p.IsInstalled = true; p.IsEnabled = match.IsEnabled; p.ScriptOrPayload = match.ScriptOrPayload; p.Version = match.Version; }
+            if (match is not null) { p.IsInstalled = true; p.IsEnabled = match.IsEnabled; p.ScriptOrPayload = string.IsNullOrWhiteSpace(p.ScriptOrPayload) ? match.ScriptOrPayload : p.ScriptOrPayload; p.Version = FirstNonEmpty(match.Version, p.Version); p.Description = FirstNonEmpty(match.Description, p.Description); }
             else if (Directory.Exists(Path.Combine(PluginsDir, p.Id))) { p.IsInstalled = true; p.IsEnabled = true; }
         }
         foreach (var i in installed)
@@ -57,6 +58,7 @@ public static class PluginService
 
     public static void Install(CrispPlugin plugin)
     {
+        Normalize(plugin);
         Validate(plugin);
         Directory.CreateDirectory(PluginsDir);
         var dir = Path.Combine(PluginsDir, plugin.Id);
@@ -142,12 +144,118 @@ public static class PluginService
     public static void SaveActivePlugins()
     {
         var active = LoadRegistry().Where(p => p.IsEnabled).Select(p => new {
-            id = p.Id, name = p.Name, targetApp = p.TargetApp, version = p.Version,
-            entryType = p.EntryType, triggerPrefix = p.TriggerPrefix,
-            scriptOrPayload = p.ScriptOrPayload, category = p.Category, author = p.Author
+            id = p.Id,
+            name = p.Name,
+            targetApp = p.TargetApp,
+            version = p.Version,
+            author = string.IsNullOrWhiteSpace(p.Author) ? "silasnetwin" : p.Author,
+            category = string.IsNullOrWhiteSpace(p.Category) ? "Plugin" : p.Category,
+            description = p.Description ?? "",
+            entryType = p.EntryType,
+            triggerPrefix = p.TriggerPrefix ?? "",
+            scriptOrPayload = p.ScriptOrPayload ?? "",
+            enabled = true
         }).ToList();
         Directory.CreateDirectory(SuiteDir);
         File.WriteAllText(ActivePath, JsonSerializer.Serialize(active, JsonOpts));
+    }
+
+    // Sync plugins that were written directly into active-plugins.json by agents.
+    // This makes "first try" agent installs visible in CrispLauncher immediately.
+    public static void SyncExternalActivePlugins(List<CrispPlugin>? registry = null)
+    {
+        try
+        {
+            if (!File.Exists(ActivePath)) return;
+            var list = registry ?? LoadRegistry();
+            using var doc = JsonDocument.Parse(File.ReadAllText(ActivePath));
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
+            bool changed = false;
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                try
+                {
+                    var p = PluginFromJsonElement(el);
+                    if (p is null || string.IsNullOrWhiteSpace(p.Id)) continue;
+                    Normalize(p);
+                    if (!IsValid(p)) continue;
+                    var existing = list.FirstOrDefault(x => x.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase));
+                    if (existing is null)
+                    {
+                        p.IsInstalled = true;
+                        p.IsEnabled = p.IsEnabled;
+                        list.Add(p);
+                        var dir = Path.Combine(PluginsDir, p.Id);
+                        Directory.CreateDirectory(dir);
+                        File.WriteAllText(Path.Combine(dir, "plugin.json"), JsonSerializer.Serialize(p, JsonOpts));
+                        changed = true;
+                    }
+                    else
+                    {
+                        // Merge missing fields (do not downgrade enabled if already installed)
+                        bool localChanged = false;
+                        if (string.IsNullOrWhiteSpace(existing.Name) && !string.IsNullOrWhiteSpace(p.Name)) { existing.Name = p.Name; localChanged = true; }
+                        if (string.IsNullOrWhiteSpace(existing.Description) && !string.IsNullOrWhiteSpace(p.Description)) { existing.Description = p.Description; localChanged = true; }
+                        if (string.IsNullOrWhiteSpace(existing.ScriptOrPayload) && !string.IsNullOrWhiteSpace(p.ScriptOrPayload)) { existing.ScriptOrPayload = p.ScriptOrPayload; localChanged = true; }
+                        if (string.IsNullOrWhiteSpace(existing.TriggerPrefix) && !string.IsNullOrWhiteSpace(p.TriggerPrefix)) { existing.TriggerPrefix = p.TriggerPrefix; localChanged = true; }
+                        if (string.IsNullOrWhiteSpace(existing.Author) && !string.IsNullOrWhiteSpace(p.Author)) { existing.Author = p.Author; localChanged = true; }
+                        if (string.IsNullOrWhiteSpace(existing.Category) && !string.IsNullOrWhiteSpace(p.Category)) { existing.Category = p.Category; localChanged = true; }
+                        if (!existing.IsEnabled && p.IsEnabled) { existing.IsEnabled = true; localChanged = true; }
+                        if (localChanged)
+                        {
+                            var dir = Path.Combine(PluginsDir, existing.Id);
+                            Directory.CreateDirectory(dir);
+                            File.WriteAllText(Path.Combine(dir, "plugin.json"), JsonSerializer.Serialize(existing, JsonOpts));
+                            changed = true;
+                        }
+                    }
+                }
+                catch { }
+            }
+            if (changed) SaveRegistry(list);
+        }
+        catch { }
+    }
+
+    private static CrispPlugin? PluginFromJsonElement(JsonElement el)
+    {
+        try
+        {
+            // Support both CrispLauncher format and agent-written format.
+            string Get(string name)
+            {
+                foreach (var prop in el.EnumerateObject())
+                    if (prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && prop.Value.ValueKind == JsonValueKind.String)
+                        return prop.Value.GetString() ?? "";
+                return "";
+            }
+            bool GetBool(string name, bool defVal)
+            {
+                foreach (var prop in el.EnumerateObject())
+                    if (prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (prop.Value.ValueKind == JsonValueKind.True) return true;
+                        if (prop.Value.ValueKind == JsonValueKind.False) return false;
+                    }
+                return defVal;
+            }
+            return new CrispPlugin
+            {
+                Id = Get("id"),
+                Name = Get("name"),
+                TargetApp = Get("targetApp"),
+                Version = FirstNonEmpty(Get("version"), "1.0.0"),
+                Author = FirstNonEmpty(Get("author"), "community"),
+                Category = FirstNonEmpty(Get("category"), "Plugin"),
+                Description = Get("description"),
+                EntryType = FirstNonEmpty(Get("entryType"), "command"),
+                TriggerPrefix = Get("triggerPrefix"),
+                ScriptOrPayload = Get("scriptOrPayload"),
+                IsInstalled = true,
+                IsEnabled = GetBool("enabled", true)
+            };
+        }
+        catch { return null; }
     }
 
     public static string ExportPlugin(CrispPlugin plugin, string outputDir)
@@ -158,9 +266,21 @@ public static class PluginService
         if (File.Exists(outPath)) File.Delete(outPath);
         using var zip = ZipFile.Open(outPath, ZipArchiveMode.Create);
         var manifest = zip.CreateEntry("plugin.json");
-        using (var s = manifest.Open()) using (var w = new StreamWriter(s)) w.Write(JsonSerializer.Serialize(plugin, JsonOpts));
+        using (var s = manifest.Open()) using (var w = new StreamWriter(s)) w.Write(JsonSerializer.Serialize(new {
+            id = plugin.Id,
+            name = plugin.Name,
+            targetApp = plugin.TargetApp,
+            version = plugin.Version,
+            author = string.IsNullOrWhiteSpace(plugin.Author) ? "silasnetwin" : plugin.Author,
+            category = plugin.Category,
+            description = plugin.Description,
+            entryType = plugin.EntryType,
+            triggerPrefix = plugin.TriggerPrefix,
+            scriptOrPayload = plugin.ScriptOrPayload,
+            enabled = true
+        }, JsonOpts));
         var readme = zip.CreateEntry("README.md");
-        using (var s = readme.Open()) using (var w = new StreamWriter(s)) w.Write($"# {plugin.Name}\n\n{plugin.Description}\n\n- Target: {plugin.TargetApp}\n- Version: {plugin.Version}\n- Author: {plugin.Author}\n");
+        using (var s = readme.Open()) using (var w = new StreamWriter(s)) w.Write($"# {plugin.Name}\n\n{plugin.Description}\n\n- ID: `{plugin.Id}`\n- Target: `{plugin.TargetApp}`\n- Version: `{plugin.Version}`\n- Author: `{plugin.Author}`\n- Entry type: `{plugin.EntryType}`\n- Trigger: `{plugin.TriggerPrefix}`\n");
         return outPath;
     }
 
@@ -169,10 +289,28 @@ public static class PluginService
         using var zip = ZipFile.OpenRead(crispPluginPath);
         var entry = zip.GetEntry("plugin.json") ?? throw new InvalidOperationException("plugin.json fehlt im Paket.");
         using var s = entry.Open();
-        var plugin = JsonSerializer.Deserialize<CrispPlugin>(s, JsonOpts) ?? throw new InvalidOperationException("Ungültiges plugin.json.");
+        using var doc = JsonDocument.Parse(s);
+        var plugin = PluginFromJsonElement(doc.RootElement) ?? throw new InvalidOperationException("Ungültiges plugin.json.");
+        Normalize(plugin);
         Validate(plugin);
         Install(plugin);
         return plugin;
+    }
+
+    public static void Normalize(CrispPlugin plugin)
+    {
+        plugin.Id = (plugin.Id ?? "").Trim().ToLowerInvariant();
+        plugin.Name = (plugin.Name ?? "").Trim();
+        plugin.TargetApp = (plugin.TargetApp ?? "").Trim();
+        plugin.Version = string.IsNullOrWhiteSpace(plugin.Version) ? "1.0.0" : plugin.Version.Trim();
+        plugin.Author = string.IsNullOrWhiteSpace(plugin.Author) ? "silasnetwin" : plugin.Author.Trim();
+        plugin.Category = string.IsNullOrWhiteSpace(plugin.Category) ? "Plugin" : plugin.Category.Trim();
+        plugin.Description = (plugin.Description ?? "").Trim();
+        plugin.EntryType = string.IsNullOrWhiteSpace(plugin.EntryType) ? "command" : plugin.EntryType.Trim();
+        plugin.TriggerPrefix = (plugin.TriggerPrefix ?? "").Trim();
+        plugin.ScriptOrPayload = (plugin.ScriptOrPayload ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(plugin.Id) && !string.IsNullOrWhiteSpace(plugin.Name))
+            plugin.Id = Slugify($"{plugin.TargetApp}-{plugin.Name}");
     }
 
     public static void Validate(CrispPlugin plugin)
@@ -183,12 +321,23 @@ public static class PluginService
         if (string.IsNullOrWhiteSpace(plugin.TargetApp)) throw new InvalidOperationException("Ziel-App fehlt.");
         var allowed = new[] { "CrispRun", "CrispShot", "CrispDock", "CrispLauncher" };
         if (!allowed.Contains(plugin.TargetApp)) throw new InvalidOperationException("Ziel-App muss CrispRun, CrispShot, CrispDock oder CrispLauncher sein.");
+        var allowedTypes = new[] { "command", "workflow", "preset", "theme", "action" };
+        if (!allowedTypes.Contains(plugin.EntryType, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("EntryType muss command, workflow, preset, theme oder action sein.");
         if (string.IsNullOrWhiteSpace(plugin.Version)) plugin.Version = "1.0.0";
-        if (string.IsNullOrWhiteSpace(plugin.EntryType)) plugin.EntryType = "command";
+    }
+
+    private static bool IsValid(CrispPlugin plugin)
+    {
+        try { Validate(plugin); return true; } catch { return false; }
     }
 
     public static List<CrispPlugin> GetActivePluginsForApp(string targetApp)
-        => LoadRegistry().Where(p => p.IsEnabled && p.TargetApp.Equals(targetApp, StringComparison.OrdinalIgnoreCase)).ToList();
+    {
+        var list = LoadRegistry();
+        SyncExternalActivePlugins(list);
+        return list.Where(p => p.IsEnabled && p.TargetApp.Equals(targetApp, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
 
     public static List<CrispPlugin> LoadRegistry()
     {
@@ -211,6 +360,14 @@ public static class PluginService
     }
 
     private static string Sanitize(string name) { foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_'); return name; }
+    private static string FirstNonEmpty(params string[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? "";
+    private static string Slugify(string value)
+    {
+        var chars = value.Trim().ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray();
+        var s = new string(chars);
+        while (s.Contains("--")) s = s.Replace("--", "-");
+        return s.Trim('-');
+    }
 
     private static async Task<List<CrispPlugin>> FetchCommunityPluginsAsync()
     {
@@ -258,6 +415,7 @@ public static class PluginService
             var json = body[start..end].Trim();
             var plugin = JsonSerializer.Deserialize<CrispPlugin>(json, JsonOpts);
             if (plugin is null) return null;
+            Normalize(plugin);
             Validate(plugin);
             return plugin;
         }
@@ -266,11 +424,11 @@ public static class PluginService
 
     public static List<CrispPlugin> GetCuratedCatalog() => new()
     {
-                new CrispPlugin { Id="crisprun-clipboard-history", Name="Clipboard History (clip)", TargetApp="CrispRun", Version="1.0.0", Author="silasnetwin", Category="Produktivität", Description="Merkt sich die letzten 25 kopierten Texte. Tippe 'clip' oder 'clip <suchwort>' in CrispRun, Enter kopiert und fügt per Ctrl+V ein.", EntryType="command", TriggerPrefix="clip", ScriptOrPayload="{\"action\":\"clipboardHistory\",\"maxItems\":25,\"maxChars\":2048}" },
+        new CrispPlugin { Id="crisprun-clipboard-history", Name="Clipboard History (clip)", TargetApp="CrispRun", Version="1.0.0", Author="silasnetwin", Category="Produktivität", Description="Merkt sich die letzten 25 kopierten Texte. Tippe 'clip' oder 'clip <suchwort>' in CrispRun, Enter kopiert und fügt per Ctrl+V ein.", EntryType="command", TriggerPrefix="clip", ScriptOrPayload="{\"action\":\"clipboardHistory\",\"maxItems\":25,\"maxChars\":2048}" },
         new CrispPlugin { Id="crisprun-process-manager", Name="Process Manager (kill)", TargetApp="CrispRun", Version="1.0.0", Author="silasnetwin", Category="System", Description="Listet laufende Prozesse inkl. RAM-Verbrauch. Tippe 'kill <prozessname>' in CrispRun und beende Prozesse sauber per Enter.", EntryType="command", TriggerPrefix="kill", ScriptOrPayload="{\"action\":\"processManager\"}" },
         new CrispPlugin { Id="crispshot-studio-frame-blur", Name="Studio Frame & Privacy Blur", TargetApp="CrispShot", Version="1.0.0", Author="silasnetwin", Category="Design", Description="Privacy-Blur/Schwärzen für sensible Daten und Studio Frame mit abgerundeten Ecken, Shadow und elegantem Hintergrund beim Export.", EntryType="workflow", TriggerPrefix="", ScriptOrPayload="{\"actions\":[\"privacyBlur\",\"studioFrame\"],\"frame\":{\"radius\":18,\"shadow\":28,\"padding\":56}}" },
         new CrispPlugin { Id="crispdock-image-compressor-pdf", Name="Smart Image Compressor & PDF Studio", TargetApp="CrispDock", Version="1.0.0", Author="silasnetwin", Category="Medien", Description="Komprimiert abgelegte PNG/JPG-Bilder web-optimiert und fügt Bilder/Seiten zu einem mehrseitigen PDF direkt im Shelf zusammen.", EntryType="workflow", TriggerPrefix="", ScriptOrPayload="{\"actions\":[\"compressImages\",\"mergePdf\"],\"jpegQuality\":82,\"maxDimension\":1920}" },
-new CrispPlugin { Id="crisprun-github-quick-open", Name="GitHub Repo Quick Open", TargetApp="CrispRun", Version="1.0.0", Author="silasnetwin", Category="Entwicklung", Description="Öffnet GitHub-Repos direkt aus CrispRun (z. B. 'gh silasnetwin/CrispShot').", EntryType="command", TriggerPrefix="gh ", ScriptOrPayload="{\"action\":\"openUrl\",\"url\":\"https://github.com/{query}\"}" },
+        new CrispPlugin { Id="crisprun-github-quick-open", Name="GitHub Repo Quick Open", TargetApp="CrispRun", Version="1.0.0", Author="silasnetwin", Category="Entwicklung", Description="Öffnet GitHub-Repos direkt aus CrispRun (z. B. 'gh silasnetwin/CrispShot').", EntryType="command", TriggerPrefix="gh ", ScriptOrPayload="{\"action\":\"openUrl\",\"url\":\"https://github.com/{query}\"}" },
         new CrispPlugin { Id="crisprun-port-killer", Name="Port Killer & Dev Tools", TargetApp="CrispRun", Version="1.0.0", Author="silasnetwin", Category="Entwicklung", Description="Findet und beendet Prozesse auf Ports (z. B. 'port 3000' / 'port kill 3000').", EntryType="command", TriggerPrefix="port ", ScriptOrPayload="{\"action\":\"ports\"}" },
         new CrispPlugin { Id="crisprun-color-picker", Name="Color Picker & HEX/RGB", TargetApp="CrispRun", Version="1.0.0", Author="silasnetwin", Category="Design", Description="Konvertiert Farben zwischen HEX/RGB/HSL direkt in CrispRun (z. B. '#00E5FF' oder 'rgb(0,229,255)').", EntryType="command", TriggerPrefix="color ", ScriptOrPayload="{\"action\":\"color\"}" },
         new CrispPlugin { Id="crisprun-snippets", Name="Quick Snippets & Textbausteine", TargetApp="CrispRun", Version="1.0.0", Author="silasnetwin", Category="Produktivität", Description="Speichert Textbausteine und fügt sie per Prefix ein (z. B. 'snip mail').", EntryType="command", TriggerPrefix="snip ", ScriptOrPayload="{\"snippets\":{\"mail\":\"Hallo,\\n\\nvielen Dank für deine Nachricht.\\n\\nBeste Grüße\\nSilas\",\"sig\":\"Beste Grüße\\nSilas\",\"date\":\"{date}\",\"time\":\"{time}\"}}" },
@@ -288,4 +446,3 @@ new CrispPlugin { Id="crisprun-github-quick-open", Name="GitHub Repo Quick Open"
         new CrispPlugin { Id="crisplauncher-arctic-frost", Name="Arctic Frost Theme", TargetApp="CrispLauncher", Version="1.0.0", Author="silasnetwin", Category="Themes", Description="Helles Frost-Theme mit kühlen Blau-Akzenten für CrispLauncher.", EntryType="theme", TriggerPrefix="", ScriptOrPayload="{\"name\":\"Arctic Frost\",\"bg\":\"#EEF5FB\",\"bg2\":\"#F7FBFF\",\"surface\":\"#FFFFFF\",\"border\":\"#D5E6F5\",\"accent\":\"#0A84D6\",\"text\":\"#152033\",\"muted\":\"#6C819A\"}" },
     };
 }
-

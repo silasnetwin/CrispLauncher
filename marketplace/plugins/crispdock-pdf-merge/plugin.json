@@ -1,0 +1,13 @@
+{
+  "id": "crispdock-pdf-merge",
+  "name": "PDF Merger & Komprimierer",
+  "targetApp": "CrispDock",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Dateien",
+  "description": "Fasst abgelegte PDFs/Bilder zu einem PDF oder ZIP zusammen.",
+  "entryType": "workflow",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"onDrop\":\"collectPdf\",\"action\":\"mergeAndCompress\"}",
+  "enabled": true
+}

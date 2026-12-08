@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-github-quick-open",
+  "name": "GitHub Repo Quick Open",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Entwicklung",
+  "description": "Öffnet GitHub-Repos direkt aus CrispRun (z. B. 'gh silasnetwin/CrispShot').",
+  "entryType": "command",
+  "triggerPrefix": "gh ",
+  "scriptOrPayload": "{\"action\":\"openUrl\",\"url\":\"https://github.com/{query}\"}",
+  "enabled": true
+}

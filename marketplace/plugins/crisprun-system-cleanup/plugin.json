@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-system-cleanup",
+  "name": "System Cleanup & DNS Flush",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "System",
+  "description": "Schnellbefehle für DNS-Flush, Temp-Cleanup und Papierkorb leeren (clean / dns / trash).",
+  "entryType": "workflow",
+  "triggerPrefix": "clean",
+  "scriptOrPayload": "{\"actions\":[\"dns\",\"temp\",\"trash\"]}",
+  "enabled": true
+}

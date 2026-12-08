@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-color-picker",
+  "name": "Color Picker & HEX/RGB",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Design",
+  "description": "Konvertiert Farben zwischen HEX/RGB/HSL direkt in CrispRun (z. B. '#00E5FF' oder 'rgb(0,229,255)').",
+  "entryType": "command",
+  "triggerPrefix": "color ",
+  "scriptOrPayload": "{\"action\":\"color\"}",
+  "enabled": true
+}

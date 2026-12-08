@@ -1,0 +1,13 @@
+{
+  "id": "crispshot-qr-text-extract",
+  "name": "QR-Code & Text-Extractor",
+  "targetApp": "CrispShot",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Produktivität",
+  "description": "Scannt QR-Codes/Links aus dem Screenshot und kopiert den Inhalt in die Zwischenablage.",
+  "entryType": "workflow",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"action\":\"qrTextExtract\"}",
+  "enabled": true
+}

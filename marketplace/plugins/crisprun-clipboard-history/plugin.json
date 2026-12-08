@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-clipboard-history",
+  "name": "Clipboard History (clip)",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Produktivität",
+  "description": "Merkt sich die letzten 25 kopierten Texte. Tippe 'clip' oder 'clip <suchwort>' in CrispRun, Enter kopiert und fügt per Ctrl+V ein.",
+  "entryType": "command",
+  "triggerPrefix": "clip",
+  "scriptOrPayload": "{\"action\":\"clipboardHistory\",\"maxItems\":25,\"maxChars\":2048}",
+  "enabled": true
+}

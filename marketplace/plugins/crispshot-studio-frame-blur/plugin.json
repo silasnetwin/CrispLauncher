@@ -1,0 +1,13 @@
+{
+  "id": "crispshot-studio-frame-blur",
+  "name": "Studio Frame & Privacy Blur",
+  "targetApp": "CrispShot",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Design",
+  "description": "Privacy-Blur/Schwärzen für sensible Daten und Studio Frame mit abgerundeten Ecken, Shadow und elegantem Hintergrund beim Export.",
+  "entryType": "workflow",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"actions\":[\"privacyBlur\",\"studioFrame\"],\"frame\":{\"radius\":18,\"shadow\":28,\"padding\":56}}",
+  "enabled": true
+}

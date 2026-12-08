@@ -1,0 +1,13 @@
+{
+  "id": "crispshot-markdown-link",
+  "name": "Auto-Upload & Markdown Link",
+  "targetApp": "CrispShot",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Produktivität",
+  "description": "Kopiert den Screenshot als Markdown-Bildlink in die Zwischenablage.",
+  "entryType": "workflow",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"afterCapture\":\"copyMarkdownLink\",\"template\":\"![Screenshot]({url})\"}",
+  "enabled": true
+}

@@ -1,0 +1,13 @@
+{
+  "id": "crispdock-image-compressor-pdf",
+  "name": "Smart Image Compressor & PDF Studio",
+  "targetApp": "CrispDock",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Medien",
+  "description": "Komprimiert abgelegte PNG/JPG-Bilder web-optimiert und fügt Bilder/Seiten zu einem mehrseitigen PDF direkt im Shelf zusammen.",
+  "entryType": "workflow",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"actions\":[\"compressImages\",\"mergePdf\"],\"jpegQuality\":82,\"maxDimension\":1920}",
+  "enabled": true
+}

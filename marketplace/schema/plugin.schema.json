@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CrispSuite Plugin Manifest",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "targetApp",
+    "version",
+    "author",
+    "category",
+    "entryType",
+    "description",
+    "enabled"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9._-]+$",
+      "description": "Stable unique id (lowercase)."
+    },
+    "name": {
+      "type": "string"
+    },
+    "targetApp": {
+      "type": "string",
+      "enum": [
+        "CrispRun",
+        "CrispShot",
+        "CrispDock",
+        "CrispLauncher"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "default": "1.0.0"
+    },
+    "author": {
+      "type": "string",
+      "default": "silasnetwin"
+    },
+    "category": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "entryType": {
+      "type": "string",
+      "enum": [
+        "command",
+        "workflow",
+        "preset",
+        "theme",
+        "action"
+      ]
+    },
+    "triggerPrefix": {
+      "type": "string"
+    },
+    "scriptOrPayload": {
+      "type": "string",
+      "description": "JSON string payload used by the target app."
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "additionalProperties": true
+}

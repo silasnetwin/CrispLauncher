@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-process-manager",
+  "name": "Process Manager (kill)",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "System",
+  "description": "Listet laufende Prozesse inkl. RAM-Verbrauch. Tippe 'kill <prozessname>' in CrispRun und beende Prozesse sauber per Enter.",
+  "entryType": "command",
+  "triggerPrefix": "kill",
+  "scriptOrPayload": "{\"action\":\"processManager\"}",
+  "enabled": true
+}

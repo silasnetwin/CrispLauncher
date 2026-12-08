@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrispSuite Plugin Guide</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:40px auto;padding:0 24px;line-height:1.55;color:#1d1d1f;background:#fff}
+h1,h2{line-height:1.2} h1{font-size:32px;margin-bottom:8px} h2{margin-top:28px;border-bottom:1px solid #e5e5e7;padding-bottom:6px}
+code,pre{font-family:Consolas,ui-monospace,monospace} pre{background:#f6f6f8;border:1px solid #e5e5e7;border-radius:10px;padding:14px;overflow:auto}
+.muted{color:#6e6e73}.box{background:#f8f8fa;border:1px solid #e5e5e7;border-radius:12px;padding:14px 16px;margin:12px 0}
+@media print{body{margin:0;max-width:none}}
+</style></head><body>
+<h1>CrispSuite Plugin Guide (First-Try Perfect)</h1>
+<p class="muted">Verbindlicher Standard für CrispSuite-Plugins (CrispRun, CrispShot, CrispDock, CrispLauncher). Tipp: Diese Seite im Browser als PDF drucken.</p>
+<div class="box"><strong>Definition of Done:</strong> Code implementiert + Manifest korrekt + in <code>active-plugins.json</code> registriert + in CrispLauncher sichtbar + in Ziel-App getestet + gebaut + gepusht.</div>
+<h2>1. Manifest (plugin.json)</h2>
+<pre><code>{
+  "id": "crisprun-example",
+  "name": "Example Plugin",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Produktivität",
+  "description": "Kurze, konkrete Beschreibung.",
+  "entryType": "command",
+  "triggerPrefix": "ex",
+  "scriptOrPayload": "{\"action\":\"example\"}",
+  "enabled": true
+}</code></pre>
+<h2>2. Auto-Registrierung (Pflicht)</h2>
+<p>Nach der Implementierung den Eintrag in <code>%AppData%\CrispSuite\active-plugins.json</code> schreiben/aktualisieren. CrispLauncher synchronisiert diese Datei in die lokale Registry und zeigt das Plugin als aktiv.</p>
+<h2>3. First-Try Smoke-Test</h2>
+<ul>
+<li>Manifest valides JSON + Schema erfüllt</li>
+<li>Plugin-Eintrag in <code>active-plugins.json</code> vorhanden (<code>enabled: true</code>)</li>
+<li>CrispLauncher zeigt Plugin als aktiv/installiert</li>
+<li>Trigger/Action in Ziel-App funktioniert</li>
+<li>Fehlerfall sauber behandelt (kein Crash)</li>
+<li>Neustart: Plugin bleibt aktiv</li>
+</ul>
+<h2>4. Build & Release</h2>
+<pre><code>dotnet publish &lt;App&gt;.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o C:\Users\silas\&lt;App&gt;</code></pre>
+<h2>5. Marketplace-Struktur (Repo)</h2>
+<pre><code>marketplace/
+  schema/plugin.schema.json
+  plugins/&lt;plugin-id&gt;/plugin.json
+  plugins/&lt;plugin-id&gt;/README.md
+docs/
+  PLUGIN-GUIDE.md
+  plugin-guide.html</code></pre>
+<h2>6. Plugin-Paket (.crispplugin)</h2>
+<p>ZIP-Datei mit mindestens <code>plugin.json</code> (und empfohlen <code>README.md</code>).</p>
+</body></html>

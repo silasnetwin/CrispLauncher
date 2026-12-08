@@ -1,0 +1,13 @@
+{
+  "id": "crispdock-webp-convert",
+  "name": "Auto WebP/PNG Converter",
+  "targetApp": "CrispDock",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Medien",
+  "description": "Konvertiert abgelegte Bilder in WebP oder PNG direkt im Shelf.",
+  "entryType": "workflow",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"onDrop\":\"convertImage\",\"targetFormat\":\"webp\",\"quality\":82}",
+  "enabled": true
+}

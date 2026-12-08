@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-snippets",
+  "name": "Quick Snippets & Textbausteine",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Produktivität",
+  "description": "Speichert Textbausteine und fügt sie per Prefix ein (z. B. 'snip mail').",
+  "entryType": "command",
+  "triggerPrefix": "snip ",
+  "scriptOrPayload": "{\"snippets\":{\"mail\":\"Hallo,\\n\\nvielen Dank für deine Nachricht.\\n\\nBeste Grüße\\nSilas\",\"sig\":\"Beste Grüße\\nSilas\",\"date\":\"{date}\",\"time\":\"{time}\"}}",
+  "enabled": true
+}

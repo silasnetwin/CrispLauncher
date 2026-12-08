@@ -1,0 +1,13 @@
+{
+  "id": "crispshot-macos-frame",
+  "name": "macOS Window Frame Wrapper",
+  "targetApp": "CrispShot",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Design",
+  "description": "Legt abgerundete Ecken, macOS-Titelleiste und Schatten um Screenshots.",
+  "entryType": "preset",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"frame\":\"macos\",\"shadow\":28,\"radius\":14,\"padding\":56,\"background\":\"linear:#1e1f29:#0f1118\"}",
+  "enabled": true
+}

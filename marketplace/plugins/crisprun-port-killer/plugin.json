@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-port-killer",
+  "name": "Port Killer & Dev Tools",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Entwicklung",
+  "description": "Findet und beendet Prozesse auf Ports (z. B. 'port 3000' / 'port kill 3000').",
+  "entryType": "command",
+  "triggerPrefix": "port ",
+  "scriptOrPayload": "{\"action\":\"ports\"}",
+  "enabled": true
+}
