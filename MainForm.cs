@@ -173,10 +173,39 @@ public sealed class MainForm : Form
         {
             var old = _apps;
             _apps = CrispSuiteService.GetApps();
+
+            // Preserve high-quality icon bitmaps across periodic refreshes (prevents blur/flicker/disposed icons).
+            foreach (var n in _apps)
+            {
+                var o = old.FirstOrDefault(x => x.Info.Name.Equals(n.Info.Name, StringComparison.OrdinalIgnoreCase));
+                if (o?.IconBitmap != null && string.Equals(o.InstalledPath, n.InstalledPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Reuse existing bitmap; dispose the newly loaded duplicate.
+                    var fresh = n.IconBitmap;
+                    n.IconBitmap = o.IconBitmap;
+                    if (fresh != null && !ReferenceEquals(fresh, o.IconBitmap)) { try { fresh.Dispose(); } catch { } }
+                }
+            }
+
+            // Keep detail view bound to the current app instance.
+            if (_detailApp is not null)
+            {
+                var match = _apps.FirstOrDefault(x => x.Info.Name.Equals(_detailApp.Info.Name, StringComparison.OrdinalIgnoreCase));
+                if (match is not null) _detailApp = match;
+            }
+
+            // Dispose only bitmaps that are no longer referenced anywhere.
             foreach (var a in old)
             {
-                try { if (a.IconBitmap is not null && !_apps.Any(n => ReferenceEquals(n.IconBitmap, a.IconBitmap))) a.IconBitmap.Dispose(); } catch { }
+                try
+                {
+                    if (a.IconBitmap is null) continue;
+                    bool stillUsed = _apps.Any(n => ReferenceEquals(n.IconBitmap, a.IconBitmap)) || ReferenceEquals(_detailApp?.IconBitmap, a.IconBitmap);
+                    if (!stillUsed) a.IconBitmap.Dispose();
+                }
+                catch { }
             }
+
             Invalidate();
             TrimMemory();
             if (!silent) return;
@@ -195,7 +224,23 @@ public sealed class MainForm : Form
 
     private async Task RefreshAppsWithUpdatesAsync()
     {
+        var old = _apps;
         _apps = CrispSuiteService.GetApps();
+        foreach (var n in _apps)
+        {
+            var o = old.FirstOrDefault(x => x.Info.Name.Equals(n.Info.Name, StringComparison.OrdinalIgnoreCase));
+            if (o?.IconBitmap != null && string.Equals(o.InstalledPath, n.InstalledPath, StringComparison.OrdinalIgnoreCase))
+            {
+                var fresh = n.IconBitmap;
+                n.IconBitmap = o.IconBitmap;
+                if (fresh != null && !ReferenceEquals(fresh, o.IconBitmap)) { try { fresh.Dispose(); } catch { } }
+            }
+        }
+        if (_detailApp is not null)
+        {
+            var match = _apps.FirstOrDefault(x => x.Info.Name.Equals(_detailApp.Info.Name, StringComparison.OrdinalIgnoreCase));
+            if (match is not null) _detailApp = match;
+        }
         Invalidate();
         await CrispSuiteService.RefreshUpdateInfoAsync(_apps);
         Invalidate();
@@ -566,7 +611,11 @@ public sealed class MainForm : Form
             {
                 var bmp = app.IconBitmap;
                 if (iconRect.Width > 0 && iconRect.Height > 0 && bmp.Width > 0 && bmp.Height > 0)
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                     g.DrawImage(bmp, iconRect, new Rectangle(0, 0, bmp.Width, bmp.Height), GraphicsUnit.Pixel);
+                }
             }
             catch
             {
@@ -657,12 +706,20 @@ public sealed class MainForm : Form
         using (var ip = new Pen(t.Border)) DrawRound(g, ip, iconRect, 16);
         if (app.IconBitmap is not null)
         {
-            var ir = new Rectangle(iconRect.X + 8, iconRect.Y + 8, Math.Max(1, iconRect.Width - 16), Math.Max(1, iconRect.Height - 16));
+            var ir = new Rectangle(iconRect.X + 2, iconRect.Y + 2, iconRect.Width - 4, iconRect.Height - 4); // fill the box
             try
             {
                 var bmp = app.IconBitmap;
                 if (ir.Width > 0 && ir.Height > 0 && bmp.Width > 0 && bmp.Height > 0)
+                {
+                    var oldMode = g.InterpolationMode;
+                    var oldOffset = g.PixelOffsetMode;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                     g.DrawImage(bmp, ir, new Rectangle(0, 0, bmp.Width, bmp.Height), GraphicsUnit.Pixel);
+                    g.InterpolationMode = oldMode;
+                    g.PixelOffsetMode = oldOffset;
+                }
             }
             catch
             {
