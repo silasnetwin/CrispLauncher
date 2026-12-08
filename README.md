@@ -4,10 +4,8 @@
   <img src="assets/icon/logo.png" width="128" height="128" alt="CrispLauncher logo">
 </p>
 
-<h1 align="center">CrispLauncher</h1>
-
 <p align="center">
-  <strong>The official CrispSuite hub & plugin marketplace for Windows 11.</strong>
+  <strong>The official CrispSuite hub & plugin marketplace for Windows.</strong>
 </p>
 
 <p align="center">
@@ -20,36 +18,37 @@
 
 <p align="center">
   CrispLauncher is the command center for the CrispSuite ecosystem.<br>
-  Manage Crisp apps, install updates, discover plugins, and build your own - all in one native WPF app.
+  Manage Crisp apps, install updates, discover plugins, and build your own — all in one native WPF app.
 </p>
 
 ---
 
-## What's new in v2.0.0
+## Highlights
 
-- **CrispSuite-only hub** - focused exclusively on Crisp apps (no foreign app/game scanning)
-- **1-click install/update** for CrispShot, CrispDock, CrispRun from GitHub releases
-- **Crisp Marketplace** with curated plugins for all Crisp apps
-- **Plugin Builder** - create, validate, install locally, export `.crispplugin`, or submit to GitHub
-- **Modern sidebar hub UI** (Dark/Light/System)
+- **CrispSuite-focused hub** for Crisp apps (no unrelated app/game scanning)
+- **One-click install/update** for CrispShot, CrispDock, and CrispRun from GitHub releases
+- **Crisp Marketplace** with curated plugins for Crisp apps
+- **Plugin Builder** to create, validate, install locally, export `.crispplugin`, or submit to GitHub
+- **Modern sidebar UI** with Dark/Light/System appearance
 
 ## Features
 
-### Meine CrispSuite
+### My CrispSuite
 - Detects installed Crisp apps (`CrispShot`, `CrispDock`, `CrispRun`, `CrispLauncher`)
 - Shows status (**Installed / Available / Active**), version, description, and hotkey
-- **1-click Install** downloads the latest release EXE from GitHub into `C:\Users\<you>\<AppName>\`
+- **One-click install** downloads the latest release EXE from GitHub into `C:\Users\<you>\<AppName>\`
 - **Start / Open folder / Uninstall** actions
 - Suite status widget + quick refresh
 
 ### Crisp Marketplace
-- Curated built-in catalog (10 plugins) for CrispRun, CrispShot, CrispDock, CrispLauncher
+- Curated built-in catalog for CrispRun, CrispShot, CrispDock, and CrispLauncher
 - Filter by target app + search
 - **Install / Export / Remove** plugins
 - Import `.crispplugin` packages
 
-### Plugin format (`.crispplugin`)
-A `.crispplugin` is a ZIP containing `plugin.json` (+ optional README). Installed to:
+### Plugin Format (`.crispplugin`)
+
+A `.crispplugin` file is a ZIP containing `plugin.json` (and optional README/assets). Installed plugins are stored in:
 
 ```text
 %AppData%\CrispSuite\plugins\<plugin-id>\plugin.json
@@ -66,41 +65,48 @@ Example manifest:
   "version": "1.0.0",
   "author": "silasnetwin",
   "category": "Produktivität",
-  "description": "Fügt eigene Textbausteine direkt in CrispRun ein.",
+  "description": "Adds custom text snippets directly in CrispRun.",
   "entryType": "command",
   "triggerPrefix": "snip ",
   "scriptOrPayload": "{...}"
 }
 ```
 
-### Plugin submission
-The built-in **Plugin einreichen** view lets you:
+### Plugin Submission Workflow
+
+The built-in **Submit plugin** view lets you:
 - build a plugin from templates (CrispRun/CrispShot/CrispDock/CrispLauncher)
 - validate the manifest
 - install locally for testing
 - export as `.crispplugin`
 - open a prefilled GitHub issue for submission to `silasnetwin/CrispLauncher`
 
-## Install
+## Installation
 
 Download `CrispLauncher.exe` from the [latest release](https://github.com/silasnetwin/CrispLauncher/releases/latest).
 
 > Requires Windows 11 and [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) for the framework-dependent release.
 
-## Build
+## Build from Source
 
 ```powershell
 dotnet build -c Release
 dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o .\publish
 ```
 
-## Settings & data
+## Settings & Data
 
 ```text
 %AppData%\CrispLauncher\settings.json
 %AppData%\CrispSuite\plugins\...
 %AppData%\CrispSuite\installed-plugins.json
 ```
+
+## Tech Stack
+
+- **C# / .NET 10**
+- **WPF** desktop UI
+- Native Windows integration for app discovery/launch workflows
 
 ## License
 
