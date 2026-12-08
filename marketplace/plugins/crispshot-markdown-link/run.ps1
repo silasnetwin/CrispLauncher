@@ -1,4 +1,4 @@
-# CrispShot Plugin: Auto-Upload & Markdown Link
+﻿# CrispShot Plugin: Auto-Upload & Markdown Link
 # Arg: image path
 param()
 $ErrorActionPreference = 'Stop'

@@ -1,4 +1,4 @@
-# CrispRun Plugin: Port Killer & Dev Tools
+﻿# CrispRun Plugin: Port Killer & Dev Tools
 # Arg: <port> | <port> kill | <filter>
 param()
 $ErrorActionPreference = 'SilentlyContinue'

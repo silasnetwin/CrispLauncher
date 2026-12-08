@@ -1,0 +1,13 @@
+{
+  "id": "crisplauncher-git-monitor",
+  "name": "CrispSuite Git-Repo & Release-Monitor",
+  "targetApp": "CrispLauncher",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Entwicklung",
+  "description": "Prüft alle lokalen CrispSuite-Repositories unter Documents\\dev auf uncommittete Änderungen und aktuellen Branch-Stand.",
+  "entryType": "action",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
+  "enabled": true
+}

@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-password-generator",
+  "name": "Passwort- & Secret-Generator",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Sicherheit",
+  "description": "Generiert kryptografisch sichere Passwörter, API-Keys (Hex/Base64) und UUIDs direkt in CrispRun.",
+  "entryType": "command",
+  "triggerPrefix": "pw",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
+  "enabled": true
+}

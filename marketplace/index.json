@@ -12,6 +12,15 @@
       ]
     },
     {
+      "id": "crispdock-bulk-rename",
+      "manifestPath": "marketplace/plugins/crispdock-bulk-rename/plugin.json",
+      "files": [
+        "plugin.json",
+        "run.ps1",
+        "README.md"
+      ]
+    },
+    {
       "id": "crispdock-image-compressor-pdf",
       "manifestPath": "marketplace/plugins/crispdock-image-compressor-pdf/plugin.json",
       "files": [
@@ -43,6 +52,15 @@
       "manifestPath": "marketplace/plugins/crisplauncher-arctic-frost/plugin.json",
       "files": [
         "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisplauncher-git-monitor",
+      "manifestPath": "marketplace/plugins/crisplauncher-git-monitor/plugin.json",
+      "files": [
+        "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -82,6 +100,15 @@
       ]
     },
     {
+      "id": "crisprun-password-generator",
+      "manifestPath": "marketplace/plugins/crisprun-password-generator/plugin.json",
+      "files": [
+        "plugin.json",
+        "run.ps1",
+        "README.md"
+      ]
+    },
+    {
       "id": "crisprun-port-killer",
       "manifestPath": "marketplace/plugins/crisprun-port-killer/plugin.json",
       "files": [
@@ -111,6 +138,24 @@
     {
       "id": "crisprun-system-cleanup",
       "manifestPath": "marketplace/plugins/crisprun-system-cleanup/plugin.json",
+      "files": [
+        "plugin.json",
+        "run.ps1",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisprun-wifi-network-info",
+      "manifestPath": "marketplace/plugins/crisprun-wifi-network-info/plugin.json",
+      "files": [
+        "plugin.json",
+        "run.ps1",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crispshot-color-palette",
+      "manifestPath": "marketplace/plugins/crispshot-color-palette/plugin.json",
       "files": [
         "plugin.json",
         "run.ps1",

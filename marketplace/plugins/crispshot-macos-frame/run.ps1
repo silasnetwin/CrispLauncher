@@ -1,4 +1,4 @@
-# CrispShot Plugin: macOS Window Frame Wrapper
+﻿# CrispShot Plugin: macOS Window Frame Wrapper
 # Arg: image path
 param()
 $ErrorActionPreference = 'Stop'

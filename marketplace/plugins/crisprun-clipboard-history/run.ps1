@@ -1,4 +1,4 @@
-# CrispRun Plugin: Clipboard History
+﻿# CrispRun Plugin: Clipboard History
 # Arg: optional search/filter term
 param()
 $ErrorActionPreference = 'Stop'

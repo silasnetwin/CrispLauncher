@@ -1,0 +1,13 @@
+{
+  "id": "crispshot-color-palette",
+  "name": "Screenshot-Farbpalette extrahieren",
+  "targetApp": "CrispShot",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Design",
+  "description": "Extrahiert die 5 dominanten HEX-Farben aus dem Screenshot und kopiert sie als Palette in die Zwischenablage.",
+  "entryType": "action",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
+  "enabled": true
+}

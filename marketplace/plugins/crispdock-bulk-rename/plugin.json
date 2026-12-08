@@ -1,0 +1,13 @@
+{
+  "id": "crispdock-bulk-rename",
+  "name": "Bulk-Umbenennen & Web-Sanitizer",
+  "targetApp": "CrispDock",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Dateien",
+  "description": "Benennt abgelegte Dateien sauber mit Datumsstempel und Web-freundlichen Dateinamen (ohne Umlaute/Leerzeichen) um.",
+  "entryType": "workflow",
+  "triggerPrefix": "",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
+  "enabled": true
+}

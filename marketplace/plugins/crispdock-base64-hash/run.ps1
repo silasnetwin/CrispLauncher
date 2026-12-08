@@ -1,4 +1,4 @@
-# CrispDock Plugin: Instant Base64 & Hash Tool
+﻿# CrispDock Plugin: Instant Base64 & Hash Tool
 # Args: one or more dropped file paths
 $ErrorActionPreference = 'Stop'
 $files = @($args | Where-Object { $_ -and (Test-Path -LiteralPath $_) })

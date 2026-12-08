@@ -1,0 +1,13 @@
+{
+  "id": "crisprun-wifi-network-info",
+  "name": "WLAN-Passwort & Netzwerk-Info",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Netzwerk",
+  "description": "Zeigt aktuelles WLAN-Passwort, lokale IPv4-Adresse und Gateway direkt in CrispRun zum Kopieren an.",
+  "entryType": "command",
+  "triggerPrefix": "wifi",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
+  "enabled": true
+}
