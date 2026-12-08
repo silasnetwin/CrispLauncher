@@ -945,6 +945,9 @@ public sealed class MainForm : Form
             var cfg = new Rectangle(exp.Left - 8 - 104, by, 104, 30);
             DrawSecondaryButton(g, cfg, "Konfigurieren");
             Hit(cfg, () => ConfigurePlugin(plugin));
+            var run = new Rectangle(cfg.Left - 8 - 90, by, 90, 30);
+            DrawSecondaryButton(g, run, "Ausführen");
+            Hit(run, () => RunPlugin(plugin));
         }
     }
     private int DrawSubmit(Graphics g, int y)
@@ -1257,6 +1260,31 @@ public sealed class MainForm : Form
     {
         try { var path = PluginService.ExportPlugin(plugin, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); MessageBox.Show(this, $"Exportiert nach:\n{path}", "CrispLauncher", MessageBoxButtons.OK, MessageBoxIcon.Information); }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Plugin", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    private void RunPlugin(CrispPlugin plugin)
+    {
+        try
+        {
+            var msg = PluginRuntimeService.Execute(plugin);
+            _submitStatus = msg;
+            _submitOk = true;
+            ShowToast(msg);
+            // If a launcher theme plugin was executed/applied, refresh theme.
+            if (plugin.TargetApp.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase) && plugin.EntryType.Equals("theme", StringComparison.OrdinalIgnoreCase))
+            {
+                var pal = PluginService.GetActiveLauncherThemePalette();
+                if (pal is not null) { ThemeService.Apply(AppTheme.Dark, pal); NativeTrayIcon.SetThemeDarkOverride(pal.IsDark); }
+            }
+            Invalidate();
+        }
+        catch (Exception ex)
+        {
+            _submitStatus = ex.Message;
+            _submitOk = false;
+            ShowToast("Plugin-Fehler: " + ex.Message);
+            Invalidate();
+        }
     }
 
     private void ConfigurePlugin(CrispPlugin plugin)
