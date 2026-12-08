@@ -28,6 +28,8 @@ public sealed class MainForm : Form
     // marketplace state
     private string _marketFilter = "All";
     private string _marketSearch = "";
+    private string _marketStatus = "Lokaler Katalog";
+    private bool _marketSyncing;
     private Rectangle _searchRect;
     private bool _searchFocused;
     private string _searchText = "";
@@ -246,14 +248,38 @@ public sealed class MainForm : Form
         Invalidate();
     }
 
-    private void LoadMarketplace()
+    private void LoadMarketplace(bool forceRefresh = false)
     {
+        _plugins = PluginService.GetMarketplacePlugins();
+        _marketStatus = PluginService.LastMarketplaceStatus;
+        if (_marketSyncing) { Invalidate(); return; }
+        _marketSyncing = true;
+        _marketStatus = "GitHub Sync…";
+        Invalidate();
         _ = Task.Run(async () =>
         {
-            var list = await PluginService.GetMarketplacePluginsAsync();
-            try { BeginInvoke(() => { _plugins = list; Invalidate(); }); } catch { }
+            try
+            {
+                var list = forceRefresh
+                    ? await PluginService.RefreshMarketplaceCatalogAsync()
+                    : await PluginService.GetMarketplacePluginsAsync();
+                try
+                {
+                    BeginInvoke(() =>
+                    {
+                        _plugins = list;
+                        _marketStatus = PluginService.LastMarketplaceStatus;
+                        _marketSyncing = false;
+                        Invalidate();
+                    });
+                }
+                catch { }
+            }
+            catch
+            {
+                try { BeginInvoke(() => { _marketSyncing = false; _marketStatus = PluginService.LastMarketplaceStatus; Invalidate(); }); } catch { }
+            }
         });
-        _plugins = PluginService.GetMarketplacePlugins();
     }
 
     private void MainForm_MouseWheel(object? sender, MouseEventArgs e)
@@ -850,12 +876,23 @@ public sealed class MainForm : Form
         var t = ThemeService.Current;
         using (var f = new Font("Segoe UI Semibold", 21f)) g.DrawString("Marketplace", f, new SolidBrush(t.Text), Pad, y);
 
+        // Status (discreet)
+        using (var sf = new Font("Segoe UI", 8.5f))
+        {
+            var status = _marketSyncing ? "GitHub Sync…" : (_marketStatus ?? "Lokaler Katalog");
+            var sx = Pad + 150;
+            g.DrawString(status, sf, new SolidBrush(t.Muted), sx, y + 10);
+        }
+
         var createRect = new Rectangle(ClientSize.Width - Pad - 230, y + 2, 230, 32);
         DrawPrimaryButton(g, createRect, "Plugin mit Coding-Agent erstellen");
         Hit(createRect, () => { ResetAgentForm(); _view = "submit"; _scrollY = 0; Invalidate(); });
         var importRect = new Rectangle(createRect.Left - 10 - 150, y + 2, 150, 32);
         DrawSecondaryButton(g, importRect, ".crispplugin importieren");
         Hit(importRect, ImportPlugin);
+        var refreshRect = new Rectangle(importRect.Left - 10 - 110, y + 2, 110, 32);
+        DrawSecondaryButton(g, refreshRect, _marketSyncing ? "Sync…" : "Aktualisieren");
+        Hit(refreshRect, () => { if (!_marketSyncing) LoadMarketplace(true); });
 
         y += 44;
 
@@ -939,15 +976,31 @@ public sealed class MainForm : Form
             var rem = new Rectangle(r.Right - 18 - 90, by, 90, 30);
             DrawDangerButton(g, rem, "Entfernen");
             Hit(rem, () => RemovePlugin(plugin));
-            var exp = new Rectangle(rem.Left - 8 - 90, by, 90, 30);
-            DrawSecondaryButton(g, exp, "Exportieren");
-            Hit(exp, () => ExportPlugin(plugin));
-            var cfg = new Rectangle(exp.Left - 8 - 104, by, 104, 30);
-            DrawSecondaryButton(g, cfg, "Konfigurieren");
-            Hit(cfg, () => ConfigurePlugin(plugin));
-            var run = new Rectangle(cfg.Left - 8 - 90, by, 90, 30);
-            DrawSecondaryButton(g, run, "Ausführen");
-            Hit(run, () => RunPlugin(plugin));
+
+            if (plugin.UpdateAvailable)
+            {
+                var upd = new Rectangle(rem.Left - 8 - 90, by, 90, 30);
+                DrawPrimaryButton(g, upd, "Update");
+                Hit(upd, () => InstallPlugin(plugin));
+                var cfg = new Rectangle(upd.Left - 8 - 104, by, 104, 30);
+                DrawSecondaryButton(g, cfg, "Konfigurieren");
+                Hit(cfg, () => ConfigurePlugin(plugin));
+                var exp = new Rectangle(cfg.Left - 8 - 90, by, 90, 30);
+                DrawSecondaryButton(g, exp, "Exportieren");
+                Hit(exp, () => ExportPlugin(plugin));
+            }
+            else
+            {
+                var exp = new Rectangle(rem.Left - 8 - 90, by, 90, 30);
+                DrawSecondaryButton(g, exp, "Exportieren");
+                Hit(exp, () => ExportPlugin(plugin));
+                var cfg = new Rectangle(exp.Left - 8 - 104, by, 104, 30);
+                DrawSecondaryButton(g, cfg, "Konfigurieren");
+                Hit(cfg, () => ConfigurePlugin(plugin));
+                var run = new Rectangle(cfg.Left - 8 - 90, by, 90, 30);
+                DrawSecondaryButton(g, run, "Ausführen");
+                Hit(run, () => RunPlugin(plugin));
+            }
         }
     }
     private int DrawSubmit(Graphics g, int y)
@@ -1219,17 +1272,25 @@ public sealed class MainForm : Form
 
     private void InstallPlugin(CrispPlugin plugin)
     {
+        _ = InstallPluginAsync(plugin);
+    }
+
+    private async Task InstallPluginAsync(CrispPlugin plugin)
+    {
         try
         {
-            PluginService.Install(plugin);
+            await PluginService.InstallFromMarketplaceAsync(plugin);
             if (plugin.TargetApp.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase) && plugin.EntryType.Equals("theme", StringComparison.OrdinalIgnoreCase))
             {
                 var pal = PluginService.GetActiveLauncherThemePalette();
                 if (pal is not null) { _settings.Theme = "Dark"; ThemeService.Apply(AppTheme.Dark, pal); SaveSettings(); NativeTrayIcon.SetThemeDarkOverride(pal.IsDark); }
             }
-            LoadMarketplace(); Invalidate();
+            try { BeginInvoke(() => { LoadMarketplace(); ShowToast($"'{plugin.Name}' bereit."); Invalidate(); }); } catch { }
         }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Plugin", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch (Exception ex)
+        {
+            try { BeginInvoke(() => MessageBox.Show(this, ex.Message, "Plugin", MessageBoxButtons.OK, MessageBoxIcon.Warning)); } catch { }
+        }
     }
 
     private void RemovePlugin(CrispPlugin plugin)

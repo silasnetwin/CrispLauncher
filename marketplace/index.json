@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-08",
+  "plugins": [
+    {
+      "id": "crispdock-base64-hash",
+      "manifestPath": "marketplace/plugins/crispdock-base64-hash/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crispdock-image-compressor-pdf",
+      "manifestPath": "marketplace/plugins/crispdock-image-compressor-pdf/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crispdock-pdf-merge",
+      "manifestPath": "marketplace/plugins/crispdock-pdf-merge/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crispdock-webp-convert",
+      "manifestPath": "marketplace/plugins/crispdock-webp-convert/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisplauncher-arctic-frost",
+      "manifestPath": "marketplace/plugins/crisplauncher-arctic-frost/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisplauncher-midnight-oled",
+      "manifestPath": "marketplace/plugins/crisplauncher-midnight-oled/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisprun-clipboard-history",
+      "manifestPath": "marketplace/plugins/crisprun-clipboard-history/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisprun-color-picker",
+      "manifestPath": "marketplace/plugins/crisprun-color-picker/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisprun-github-quick-open",
+      "manifestPath": "marketplace/plugins/crisprun-github-quick-open/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisprun-port-killer",
+      "manifestPath": "marketplace/plugins/crisprun-port-killer/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisprun-process-manager",
+      "manifestPath": "marketplace/plugins/crisprun-process-manager/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisprun-snippets",
+      "manifestPath": "marketplace/plugins/crisprun-snippets/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crisprun-system-cleanup",
+      "manifestPath": "marketplace/plugins/crisprun-system-cleanup/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crispshot-macos-frame",
+      "manifestPath": "marketplace/plugins/crispshot-macos-frame/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crispshot-markdown-link",
+      "manifestPath": "marketplace/plugins/crispshot-markdown-link/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crispshot-qr-text-extract",
+      "manifestPath": "marketplace/plugins/crispshot-qr-text-extract/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    },
+    {
+      "id": "crispshot-studio-frame-blur",
+      "manifestPath": "marketplace/plugins/crispshot-studio-frame-blur/plugin.json",
+      "files": [
+        "plugin.json",
+        "README.md"
+      ]
+    }
+  ]
+}

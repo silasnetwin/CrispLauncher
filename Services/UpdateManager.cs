@@ -27,10 +27,10 @@ public static class UpdateManager
             try
             {
                 var v = Assembly.GetExecutingAssembly().GetName().Version;
-                if (v is null) return "1.0.0";
+                if (v is null) return "5.2.0";
                 return $"{v.Major}.{v.Minor}.{v.Build}";
             }
-            catch { return "1.0.0"; }
+            catch { return "5.2.0"; }
         }
     }
 

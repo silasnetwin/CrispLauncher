@@ -14,7 +14,12 @@ public static class PluginService
     private static readonly string RegistryPath = Path.Combine(SuiteDir, "installed-plugins.json");
     private static readonly string ActivePath = Path.Combine(SuiteDir, "active-plugins.json");
     private static readonly string ThemePath = Path.Combine(SuiteDir, "theme.json");
+    private static readonly string MarketplaceCachePath = Path.Combine(SuiteDir, "marketplace-cache.json");
+    private const string RawBase = "https://raw.githubusercontent.com/silasnetwin/CrispLauncher/main/";
+    private const string MarketplaceIndexUrl = RawBase + "marketplace/index.json";
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static string LastMarketplaceStatus { get; private set; } = "Lokaler Katalog";
 
     public static List<CrispPlugin> GetMarketplacePlugins()
     {
@@ -24,35 +29,48 @@ public static class PluginService
         foreach (var p in catalog)
         {
             var match = installed.FirstOrDefault(i => i.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase));
-            if (match is not null) { p.IsInstalled = true; p.IsEnabled = match.IsEnabled; p.ScriptOrPayload = string.IsNullOrWhiteSpace(p.ScriptOrPayload) ? match.ScriptOrPayload : p.ScriptOrPayload; p.Version = FirstNonEmpty(match.Version, p.Version); p.Description = FirstNonEmpty(match.Description, p.Description); }
-            else if (Directory.Exists(Path.Combine(PluginsDir, p.Id))) { p.IsInstalled = true; p.IsEnabled = true; }
+            if (match is not null) { p.IsInstalled = true; p.IsEnabled = match.IsEnabled; p.InstalledVersion = match.Version; p.ScriptOrPayload = string.IsNullOrWhiteSpace(p.ScriptOrPayload) ? match.ScriptOrPayload : p.ScriptOrPayload; p.Version = FirstNonEmpty(match.Version, p.Version); p.Description = FirstNonEmpty(match.Description, p.Description); }
+            else if (Directory.Exists(Path.Combine(PluginsDir, p.Id))) { p.IsInstalled = true; p.IsEnabled = true; p.InstalledVersion = p.Version; }
         }
         foreach (var i in installed)
         {
             if (!catalog.Any(c => c.Id.Equals(i.Id, StringComparison.OrdinalIgnoreCase)))
             {
                 i.IsInstalled = true;
+                i.InstalledVersion = i.Version;
                 catalog.Add(i);
             }
         }
         return catalog;
     }
 
-    public static async Task<List<CrispPlugin>> GetMarketplacePluginsAsync()
+    public static async Task<List<CrispPlugin>> GetMarketplacePluginsAsync() => await RefreshMarketplaceCatalogAsync();
+
+    public static async Task<List<CrispPlugin>> RefreshMarketplaceCatalogAsync()
     {
         var list = GetMarketplacePlugins();
         try
         {
-            var community = await FetchCommunityPluginsAsync();
-            foreach (var p in community)
+            var remote = await FetchRemoteMarketplaceAsync();
+            if (remote.Count > 0)
             {
-                if (list.Any(x => x.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase))) continue;
-                var installed = LoadRegistry().FirstOrDefault(i => i.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase));
-                if (installed is not null) { p.IsInstalled = true; p.IsEnabled = installed.IsEnabled; p.ScriptOrPayload = installed.ScriptOrPayload; }
-                list.Add(p);
+                MergeRemotePlugins(list, remote);
+                SaveMarketplaceCache(remote);
+                LastMarketplaceStatus = $"GitHub Sync · {list.Count} Plugins";
+                return list;
             }
         }
-        catch { /* offline fallback */ }
+        catch { /* fall through to cache/offline */ }
+
+        var cached = LoadMarketplaceCache();
+        if (cached.Count > 0)
+        {
+            MergeRemotePlugins(list, cached);
+            LastMarketplaceStatus = $"Offline-Katalog · {list.Count} Plugins";
+            return list;
+        }
+
+        LastMarketplaceStatus = $"Offline-Katalog · {list.Count} Plugins";
         return list;
     }
 
@@ -367,6 +385,234 @@ public static class PluginService
         var s = new string(chars);
         while (s.Contains("--")) s = s.Replace("--", "-");
         return s.Trim('-');
+    }
+
+    private static async Task<List<CrispPlugin>> FetchRemoteMarketplaceAsync()
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("CrispLauncher/" + UpdateManager.CurrentVersion);
+        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var idxResp = await http.GetAsync(MarketplaceIndexUrl);
+        if (!idxResp.IsSuccessStatusCode) return new List<CrispPlugin>();
+        var idxJson = await idxResp.Content.ReadAsStringAsync();
+        using var idxDoc = JsonDocument.Parse(idxJson);
+        if (!idxDoc.RootElement.TryGetProperty("plugins", out var pluginsEl) || pluginsEl.ValueKind != JsonValueKind.Array)
+            return new List<CrispPlugin>();
+
+        var result = new List<CrispPlugin>();
+        foreach (var entry in pluginsEl.EnumerateArray())
+        {
+            try
+            {
+                var id = entry.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "" : "";
+                var manifestPath = entry.TryGetProperty("manifestPath", out var mpEl) ? mpEl.GetString() ?? "" : "";
+                if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(manifestPath)) continue;
+
+                // collect files list
+                var files = new List<string>();
+                if (entry.TryGetProperty("files", out var filesEl) && filesEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var f in filesEl.EnumerateArray())
+                    {
+                        var fn = f.GetString();
+                        if (!string.IsNullOrWhiteSpace(fn)) files.Add(fn.Trim());
+                    }
+                }
+                if (!files.Contains("plugin.json", StringComparer.OrdinalIgnoreCase)) files.Insert(0, "plugin.json");
+
+                var manifestUrl = RawBase.TrimEnd('/') + "/" + manifestPath.TrimStart('/');
+                using var mResp = await http.GetAsync(manifestUrl);
+                if (!mResp.IsSuccessStatusCode) continue;
+                var mJson = await mResp.Content.ReadAsStringAsync();
+                using var mDoc = JsonDocument.Parse(mJson);
+                var plugin = PluginFromJsonElement(mDoc.RootElement);
+                if (plugin is null) continue;
+                Normalize(plugin);
+                if (!IsValid(plugin)) continue;
+                if (string.IsNullOrWhiteSpace(plugin.Id)) plugin.Id = id;
+                plugin.ManifestPath = manifestPath;
+                plugin.RemoteFiles = files;
+                result.Add(plugin);
+            }
+            catch { /* skip broken entry */ }
+        }
+        return result;
+    }
+
+    private static void MergeRemotePlugins(List<CrispPlugin> list, List<CrispPlugin> remote)
+    {
+        var installed = LoadRegistry();
+        foreach (var rp in remote)
+        {
+            Normalize(rp);
+            if (!IsValid(rp)) continue;
+            var local = list.FirstOrDefault(x => x.Id.Equals(rp.Id, StringComparison.OrdinalIgnoreCase));
+            var inst = installed.FirstOrDefault(x => x.Id.Equals(rp.Id, StringComparison.OrdinalIgnoreCase));
+            var isInstalled = inst is not null || (local?.IsInstalled ?? false) || Directory.Exists(Path.Combine(PluginsDir, rp.Id));
+            var isEnabled = inst?.IsEnabled ?? local?.IsEnabled ?? false;
+            var installedVersion = inst?.Version ?? (local?.InstalledVersion ?? (isInstalled ? local?.Version ?? "" : ""));
+
+            if (local is not null)
+            {
+                local.Name = FirstNonEmpty(rp.Name, local.Name);
+                local.Description = FirstNonEmpty(rp.Description, local.Description);
+                local.Author = FirstNonEmpty(rp.Author, local.Author);
+                local.Category = FirstNonEmpty(rp.Category, local.Category);
+                local.TargetApp = FirstNonEmpty(rp.TargetApp, local.TargetApp);
+                local.EntryType = FirstNonEmpty(rp.EntryType, local.EntryType);
+                local.TriggerPrefix = string.IsNullOrWhiteSpace(rp.TriggerPrefix) ? local.TriggerPrefix : rp.TriggerPrefix;
+                local.ScriptOrPayload = FirstNonEmpty(rp.ScriptOrPayload, local.ScriptOrPayload);
+                local.ManifestPath = FirstNonEmpty(rp.ManifestPath, local.ManifestPath);
+                if (rp.RemoteFiles.Count > 0) local.RemoteFiles = rp.RemoteFiles;
+                local.InstalledVersion = installedVersion;
+                local.IsInstalled = isInstalled;
+                local.IsEnabled = isEnabled;
+                local.UpdateAvailable = isInstalled && IsNewerVersion(rp.Version, installedVersion);
+                // display remote version when newer or when remote is source of truth
+                if (IsNewerVersion(rp.Version, local.Version) || !string.IsNullOrWhiteSpace(rp.Version))
+                    local.Version = rp.Version;
+                // keep installed flag consistent
+                if (isInstalled && string.IsNullOrWhiteSpace(local.InstalledVersion)) local.InstalledVersion = installedVersion;
+            }
+            else
+            {
+                rp.IsInstalled = isInstalled;
+                rp.IsEnabled = isEnabled;
+                rp.InstalledVersion = installedVersion;
+                rp.UpdateAvailable = isInstalled && IsNewerVersion(rp.Version, installedVersion);
+                list.Add(rp);
+            }
+        }
+    }
+
+    private static bool IsNewerVersion(string? remote, string? installed)
+    {
+        var r = UpdateManager.NormalizeVersion(remote);
+        var i = UpdateManager.NormalizeVersion(installed);
+        if (string.IsNullOrWhiteSpace(r) || string.IsNullOrWhiteSpace(i)) return false;
+        if (Version.TryParse(r, out var rv) && Version.TryParse(i, out var iv))
+        {
+            rv = new Version(rv.Major, Math.Max(0, rv.Minor), Math.Max(0, rv.Build));
+            iv = new Version(iv.Major, Math.Max(0, iv.Minor), Math.Max(0, iv.Build));
+            return rv > iv;
+        }
+        return false;
+    }
+
+    private static void SaveMarketplaceCache(List<CrispPlugin> plugins)
+    {
+        try
+        {
+            Directory.CreateDirectory(SuiteDir);
+            var payload = new { updatedAt = DateTime.UtcNow.ToString("o"), plugins = plugins };
+            File.WriteAllText(MarketplaceCachePath, JsonSerializer.Serialize(payload, JsonOpts));
+        }
+        catch { }
+    }
+
+    private static List<CrispPlugin> LoadMarketplaceCache()
+    {
+        try
+        {
+            if (!File.Exists(MarketplaceCachePath)) return new List<CrispPlugin>();
+            using var doc = JsonDocument.Parse(File.ReadAllText(MarketplaceCachePath));
+            if (!doc.RootElement.TryGetProperty("plugins", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                return new List<CrispPlugin>();
+            var list = new List<CrispPlugin>();
+            foreach (var el in arr.EnumerateArray())
+            {
+                var p = PluginFromJsonElement(el);
+                if (p is null) continue;
+                // restore remote files/manifestPath if present
+                if (el.TryGetProperty("manifestPath", out var mp) && mp.ValueKind == JsonValueKind.String) p.ManifestPath = mp.GetString() ?? "";
+                if (el.TryGetProperty("remoteFiles", out var rf) && rf.ValueKind == JsonValueKind.Array)
+                    p.RemoteFiles = rf.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                Normalize(p);
+                if (IsValid(p)) list.Add(p);
+            }
+            return list;
+        }
+        catch { return new List<CrispPlugin>(); }
+    }
+
+    public static async Task InstallFromMarketplaceAsync(CrispPlugin plugin)
+    {
+        Normalize(plugin);
+        Validate(plugin);
+
+        // If we have remote files, download the full package
+        if (plugin.RemoteFiles.Count > 0 && !string.IsNullOrWhiteSpace(plugin.Id))
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("CrispLauncher/" + UpdateManager.CurrentVersion);
+
+            Directory.CreateDirectory(PluginsDir);
+            var dir = Path.Combine(PluginsDir, plugin.Id);
+            Directory.CreateDirectory(dir);
+
+            foreach (var file in plugin.RemoteFiles.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var rel = (file ?? string.Empty).Replace('\\', '/').Trim();
+                if (string.IsNullOrWhiteSpace(rel)) continue;
+                if (rel.StartsWith("/") || rel.Contains("..") || Path.IsPathRooted(rel)) continue; // path traversal guard
+                var url = RawBase + $"marketplace/plugins/{plugin.Id}/{rel.TrimStart('/')}";
+                using var resp = await http.GetAsync(url);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    // fallback: try manifestPath for plugin.json
+                    if (string.Equals(Path.GetFileName(rel), "plugin.json", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(plugin.ManifestPath))
+                    {
+                        using var resp2 = await http.GetAsync(RawBase.TrimEnd('/') + "/" + plugin.ManifestPath.TrimStart('/'));
+                        if (!resp2.IsSuccessStatusCode) throw new InvalidOperationException($"Download fehlgeschlagen: {rel}");
+                        var bytes2 = await resp2.Content.ReadAsByteArrayAsync();
+                        var dest2 = Path.Combine(dir, rel);
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest2)!);
+                        await File.WriteAllBytesAsync(dest2, bytes2);
+                        continue;
+                    }
+                    throw new InvalidOperationException($"Download fehlgeschlagen: {rel}");
+                }
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                var dest = Path.Combine(dir, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                await File.WriteAllBytesAsync(dest, bytes);
+            }
+
+            // Ensure plugin.json exists locally (source of truth for installed state)
+            var manifestPathLocal = Path.Combine(dir, "plugin.json");
+            if (!File.Exists(manifestPathLocal))
+                File.WriteAllText(manifestPathLocal, JsonSerializer.Serialize(plugin, JsonOpts));
+
+            // Read back manifest to keep payload accurate
+            try
+            {
+                var local = JsonSerializer.Deserialize<CrispPlugin>(File.ReadAllText(manifestPathLocal), JsonOpts);
+                if (local is not null)
+                {
+                    Normalize(local);
+                    if (IsValid(local))
+                    {
+                        local.RemoteFiles = plugin.RemoteFiles;
+                        local.ManifestPath = plugin.ManifestPath;
+                        plugin = local;
+                    }
+                }
+            }
+            catch { }
+
+            plugin.IsInstalled = true;
+            plugin.IsEnabled = true;
+            plugin.InstalledVersion = plugin.Version;
+            plugin.UpdateAvailable = false;
+            SaveRegistryUpsert(plugin);
+            SaveActivePlugins();
+            ApplyThemePluginIfNeeded(plugin);
+            return;
+        }
+
+        // fallback to local install (built-in catalog)
+        Install(plugin);
     }
 
     private static async Task<List<CrispPlugin>> FetchCommunityPluginsAsync()

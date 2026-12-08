@@ -14,6 +14,14 @@ public sealed class CrispPlugin
     public string ScriptOrPayload { get; set; } = "";
     public bool IsInstalled { get; set; }
     public bool IsEnabled { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UpdateAvailable { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string InstalledVersion { get; set; } = "";
+    public List<string> RemoteFiles { get; set; } = new();
+    public string ManifestPath { get; set; } = "";
+
     public string TargetBadgeColor => TargetApp switch
     {
         "CrispRun" => "#4CC9F0",
