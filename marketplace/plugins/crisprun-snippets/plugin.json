@@ -8,6 +8,6 @@
   "description": "Speichert Textbausteine und fügt sie per Prefix ein (z. B. 'snip mail').",
   "entryType": "command",
   "triggerPrefix": "snip ",
-  "scriptOrPayload": "{\"snippets\":{\"mail\":\"Hallo,\\n\\nvielen Dank für deine Nachricht.\\n\\nBeste Grüße\\nSilas\",\"sig\":\"Beste Grüße\\nSilas\",\"date\":\"{date}\",\"time\":\"{time}\"}}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

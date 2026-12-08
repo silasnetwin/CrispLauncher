@@ -8,6 +8,6 @@
   "description": "Konvertiert abgelegte Bilder in WebP oder PNG direkt im Shelf.",
   "entryType": "workflow",
   "triggerPrefix": "",
-  "scriptOrPayload": "{\"onDrop\":\"convertImage\",\"targetFormat\":\"webp\",\"quality\":82}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

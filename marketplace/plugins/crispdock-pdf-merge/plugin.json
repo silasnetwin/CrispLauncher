@@ -8,6 +8,6 @@
   "description": "Fasst abgelegte PDFs/Bilder zu einem PDF oder ZIP zusammen.",
   "entryType": "workflow",
   "triggerPrefix": "",
-  "scriptOrPayload": "{\"onDrop\":\"collectPdf\",\"action\":\"mergeAndCompress\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

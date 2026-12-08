@@ -8,6 +8,6 @@
   "description": "Findet und beendet Prozesse auf Ports (z. B. 'port 3000' / 'port kill 3000').",
   "entryType": "command",
   "triggerPrefix": "port ",
-  "scriptOrPayload": "{\"action\":\"ports\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

@@ -8,6 +8,6 @@
   "description": "Legt abgerundete Ecken, macOS-Titelleiste und Schatten um Screenshots.",
   "entryType": "preset",
   "triggerPrefix": "",
-  "scriptOrPayload": "{\"frame\":\"macos\",\"shadow\":28,\"radius\":14,\"padding\":56,\"background\":\"linear:#1e1f29:#0f1118\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

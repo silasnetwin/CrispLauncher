@@ -8,6 +8,6 @@
   "description": "Schnellbefehle für DNS-Flush, Temp-Cleanup und Papierkorb leeren (clean / dns / trash).",
   "entryType": "workflow",
   "triggerPrefix": "clean",
-  "scriptOrPayload": "{\"actions\":[\"dns\",\"temp\",\"trash\"]}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

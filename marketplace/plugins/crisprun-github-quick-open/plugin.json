@@ -8,6 +8,6 @@
   "description": "Öffnet GitHub-Repos direkt aus CrispRun (z. B. 'gh silasnetwin/CrispShot').",
   "entryType": "command",
   "triggerPrefix": "gh ",
-  "scriptOrPayload": "{\"action\":\"openUrl\",\"url\":\"https://github.com/{query}\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

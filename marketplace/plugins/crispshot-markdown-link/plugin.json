@@ -8,6 +8,6 @@
   "description": "Kopiert den Screenshot als Markdown-Bildlink in die Zwischenablage.",
   "entryType": "workflow",
   "triggerPrefix": "",
-  "scriptOrPayload": "{\"afterCapture\":\"copyMarkdownLink\",\"template\":\"![Screenshot]({url})\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

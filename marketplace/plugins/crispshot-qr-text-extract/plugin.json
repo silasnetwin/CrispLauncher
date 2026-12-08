@@ -8,6 +8,6 @@
   "description": "Scannt QR-Codes/Links aus dem Screenshot und kopiert den Inhalt in die Zwischenablage.",
   "entryType": "workflow",
   "triggerPrefix": "",
-  "scriptOrPayload": "{\"action\":\"qrTextExtract\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

@@ -8,6 +8,6 @@
   "description": "Listet laufende Prozesse inkl. RAM-Verbrauch. Tippe 'kill <prozessname>' in CrispRun und beende Prozesse sauber per Enter.",
   "entryType": "command",
   "triggerPrefix": "kill",
-  "scriptOrPayload": "{\"action\":\"processManager\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

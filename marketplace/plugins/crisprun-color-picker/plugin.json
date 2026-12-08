@@ -8,6 +8,6 @@
   "description": "Konvertiert Farben zwischen HEX/RGB/HSL direkt in CrispRun (z. B. '#00E5FF' oder 'rgb(0,229,255)').",
   "entryType": "command",
   "triggerPrefix": "color ",
-  "scriptOrPayload": "{\"action\":\"color\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }

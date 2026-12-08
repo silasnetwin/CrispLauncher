@@ -7,6 +7,7 @@
       "manifestPath": "marketplace/plugins/crispdock-base64-hash/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -15,6 +16,7 @@
       "manifestPath": "marketplace/plugins/crispdock-image-compressor-pdf/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -23,6 +25,7 @@
       "manifestPath": "marketplace/plugins/crispdock-pdf-merge/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -31,6 +34,7 @@
       "manifestPath": "marketplace/plugins/crispdock-webp-convert/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -55,6 +59,7 @@
       "manifestPath": "marketplace/plugins/crisprun-clipboard-history/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -63,6 +68,7 @@
       "manifestPath": "marketplace/plugins/crisprun-color-picker/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -71,6 +77,7 @@
       "manifestPath": "marketplace/plugins/crisprun-github-quick-open/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -79,6 +86,7 @@
       "manifestPath": "marketplace/plugins/crisprun-port-killer/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -87,6 +95,7 @@
       "manifestPath": "marketplace/plugins/crisprun-process-manager/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -95,6 +104,7 @@
       "manifestPath": "marketplace/plugins/crisprun-snippets/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -103,6 +113,7 @@
       "manifestPath": "marketplace/plugins/crisprun-system-cleanup/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -111,6 +122,7 @@
       "manifestPath": "marketplace/plugins/crispshot-macos-frame/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -119,6 +131,7 @@
       "manifestPath": "marketplace/plugins/crispshot-markdown-link/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -127,6 +140,7 @@
       "manifestPath": "marketplace/plugins/crispshot-qr-text-extract/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     },
@@ -135,6 +149,7 @@
       "manifestPath": "marketplace/plugins/crispshot-studio-frame-blur/plugin.json",
       "files": [
         "plugin.json",
+        "run.ps1",
         "README.md"
       ]
     }

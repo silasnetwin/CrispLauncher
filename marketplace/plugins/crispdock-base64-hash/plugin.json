@@ -8,6 +8,6 @@
   "description": "Erzeugt SHA256-Hash oder Base64-Data-URI für abgelegte Dateien/Texte.",
   "entryType": "workflow",
   "triggerPrefix": "",
-  "scriptOrPayload": "{\"action\":\"hashBase64\"}",
+  "scriptOrPayload": "{\"action\":\"powershell\",\"scriptFile\":\"run.ps1\"}",
   "enabled": true
 }
