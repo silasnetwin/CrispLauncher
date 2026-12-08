@@ -1518,6 +1518,17 @@ public sealed class MainForm : Form
         var repo = RepoForTarget(target);
         var repoPath = RepoPathForTarget(target);
         var agent = string.IsNullOrWhiteSpace(_agent) ? "OpenCode" : _agent;
+        var mcpExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "CrispLauncher", "mcp", "CrispSuite.McpServer.exe");
+        var mcpAvailable = File.Exists(mcpExe) || Process.GetProcessesByName("CrispSuite.McpServer").Length > 0;
+        var mcpBlock = mcpAvailable
+            ? @"
+## MCP-Server (aktiv/gefunden)
+- CrispSuite MCP-Server ist verfuegbar: C:\Users\silas\CrispLauncher\mcp\CrispSuite.McpServer.exe
+- Nutze bevorzugt das MCP-Tool `crispsuite_create_or_update_plugin`, um das Plugin direkt zu erstellen/zu aktualisieren und in active-plugins.json zu registrieren.
+- Weitere verfuegbare MCP-Tools: `crispsuite_status`, `crispsuite_list_plugins`, `crispshot_capture`, `crispdock_add_files`, `crisprun_trigger`.
+- Falls MCP nicht genutzt wird, fallback auf den Dateipfad %AppData%\CrispSuite\active-plugins.json wie oben.
+"
+            : "";
 
         var agentMode = agent switch
         {
@@ -1559,6 +1570,7 @@ $@"Du bist ein Senior C#/.NET Engineer. Baue ein echtes, produktionsreifes Crisp
    - Gleiche Geometrie, Abstaende, Radien (12px Cards), Typografie in Light/Dark.
 6. Stabilitaet: kein GDI+-Crash, in Custom-Paint try/catch, keine Zero-Size Brushes/Rects, using fuer GDI-Objekte.
 7. Performance: kein unnoetiger Background-Timer, niedriger Idle-RAM, UI bleibt responsiv.
+{mcpBlock}
 
 ## Umsetzungsschritte
 - Analysiere den bestehenden Code in {repoPath} und finde die richtige Integrationsstelle.
