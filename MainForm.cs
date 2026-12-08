@@ -652,17 +652,7 @@ public sealed class MainForm : Form
         var header = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, 112);
         DrawCardShell(g, header, false);
         var iconRect = new Rectangle(header.X + 22, header.Y + 20, 68, 68);
-        try
-        {
-            using var glowPath = new GraphicsPath();
-            glowPath.AddEllipse(iconRect.X - 16, iconRect.Y - 10, iconRect.Width + 32, iconRect.Height + 32);
-            using var pgb = new PathGradientBrush(glowPath) { CenterColor = Color.FromArgb(t.IsDark ? 90 : 60, accent) };
-            var surround = pgb.SurroundColors;
-            for (int i = 0; i < surround.Length; i++) surround[i] = Color.FromArgb(0, accent);
-            pgb.SurroundColors = surround;
-            g.FillPath(pgb, glowPath);
-        }
-        catch { }
+        // no glow (flat design)
         using (var ib = new SolidBrush(t.IsDark ? Color.FromArgb(255, 22, 28, 40) : Color.FromArgb(255, 244, 247, 251))) FillRound(g, ib, iconRect, 16);
         using (var ip = new Pen(t.Border)) DrawRound(g, ip, iconRect, 16);
         if (app.IconBitmap is not null)
