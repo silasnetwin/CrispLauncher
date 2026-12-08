@@ -219,67 +219,105 @@ public static class CrispSuiteService
         try
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
-            // Try SHGetImageList jumbo (256)
-            var shinfo = new SHFILEINFO();
-            var flags = SHGFI_SYSICONINDEX;
-            var hr = SHGetFileInfo(path, 0, ref shinfo, (uint)Marshal.SizeOf(shinfo), flags);
-            if (hr != IntPtr.Zero)
+
+            // 1) Best quality: SHGetImageList JUMBO (256) then downscale.
+            var bmp = TryGetShellImageIcon(path, SHIL_JUMBO);
+            if (bmp is null) bmp = TryGetShellImageIcon(path, SHIL_EXTRALARGE);
+            if (bmp is null) bmp = TryGetShellImageIcon(path, SHIL_LARGE);
+            if (bmp is null) bmp = TryExtractIconEx(path, large: true);
+            if (bmp is null) bmp = TryExtractIconEx(path, large: false);
+
+            // 2) Fallback: associated icon
+            if (bmp is null)
             {
-                var iid = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"); // IImageList
-                int imageListSize = size >= 256 ? SHIL_JUMBO : SHIL_EXTRALARGE;
-                if (SHGetImageList(imageListSize, ref iid, out var ppv) == 0 && ppv != IntPtr.Zero)
-                {
-                    try
-                    {
-                        var vtable = Marshal.ReadIntPtr(ppv);
-                        // IImageList::GetIcon is index 10 (0-based) in vtable? Actually: QueryInterface,AddRef,Release,Draw,ReplaceIcon,Add,Replace,Remove,GetIcon,...
-                        // IUnknown(3) + Draw(1)+ReplaceIcon(1)+Add(1)+Replace(1)+Remove(1)+GetIcon(1) => GetIcon is 10th (index 9)
-                        var getIconPtr = Marshal.ReadIntPtr(vtable, IntPtr.Size * 10);
-                        var getIcon = Marshal.GetDelegateForFunctionPointer<ImageListGetIcon>(getIconPtr);
-                        int hIcon = 0;
-                        // ILD_TRANSPARENT = 1
-                        if (getIcon(ppv, shinfo.iIcon, 1, out hIcon) == 0 && hIcon != 0)
-                        {
-                            using var icon = Icon.FromHandle((IntPtr)hIcon);
-                            using var raw = icon.ToBitmap();
-                            DestroyIcon((IntPtr)hIcon);
-                            // clone into independent bitmap of requested size (safe for GDI+ lifetime)
-                            var scaled = new Bitmap(size, size);
-                            using (var g = Graphics.FromImage(scaled))
-                            {
-                                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                                g.SmoothingMode = SmoothingMode.AntiAlias;
-                                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                                g.Clear(Color.Transparent);
-                                g.DrawImage(raw, 0, 0, size, size);
-                            }
-                            return scaled;
-                        }
-                    }
-                    finally { Marshal.Release(ppv); }
-                }
+                using var extracted = Icon.ExtractAssociatedIcon(path);
+                if (extracted is not null)
+                    bmp = extracted.ToBitmap();
             }
-        }
-        catch { }
-        // fallback
-        try
-        {
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
-            using var extracted = Icon.ExtractAssociatedIcon(path);
-            if (extracted is null) return null;
-            using var icon = new Icon(extracted, size, size);
-            var bmp = new Bitmap(size, size);
-            using (var g = Graphics.FromImage(bmp))
+
+            if (bmp is null) return null;
+            using (bmp)
             {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.Clear(Color.Transparent);
-                g.DrawIcon(icon, new Rectangle(0, 0, size, size));
+                return ScaleBitmapHighQuality(bmp, Math.Max(16, size));
             }
-            return bmp;
         }
         catch { return null; }
+    }
+
+    private static Bitmap? TryGetShellImageIcon(string path, int imageListSize)
+    {
+        IntPtr ppv = IntPtr.Zero;
+        int hIcon = 0;
+        try
+        {
+            var shinfo = new SHFILEINFO();
+            var hr = SHGetFileInfo(path, 0, ref shinfo, (uint)Marshal.SizeOf(shinfo), SHGFI_SYSICONINDEX);
+            if (hr == IntPtr.Zero) return null;
+
+            var iid = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"); // IImageList
+            if (SHGetImageList(imageListSize, ref iid, out ppv) != 0 || ppv == IntPtr.Zero) return null;
+
+            var vtable = Marshal.ReadIntPtr(ppv);
+            // IImageList::GetIcon is vtable index 10
+            var getIconPtr = Marshal.ReadIntPtr(vtable, IntPtr.Size * 10);
+            var getIcon = Marshal.GetDelegateForFunctionPointer<ImageListGetIcon>(getIconPtr);
+            // ILD_IMAGE = 0x20
+            if (getIcon(ppv, shinfo.iIcon, 0x00000020, out hIcon) != 0 || hIcon == 0) return null;
+
+            using var icon = Icon.FromHandle((IntPtr)hIcon);
+            using var rawBmp = icon.ToBitmap();
+            return new Bitmap(rawBmp);
+        }
+        catch { return null; }
+        finally
+        {
+            if (hIcon != 0) DestroyIcon((IntPtr)hIcon);
+            if (ppv != IntPtr.Zero) Marshal.Release(ppv);
+        }
+    }
+
+    private static Bitmap? TryExtractIconEx(string path, bool large)
+    {
+        IntPtr[] largeIcons = new IntPtr[1];
+        IntPtr[] smallIcons = new IntPtr[1];
+        try
+        {
+            uint count = ExtractIconEx(path, 0, large ? largeIcons : null, large ? null : smallIcons, 1);
+            IntPtr hIcon = large ? largeIcons[0] : smallIcons[0];
+            if (count == 0 || hIcon == IntPtr.Zero)
+            {
+                if (largeIcons[0] != IntPtr.Zero) DestroyIcon(largeIcons[0]);
+                if (smallIcons[0] != IntPtr.Zero) DestroyIcon(smallIcons[0]);
+                return null;
+            }
+            try
+            {
+                using var icon = Icon.FromHandle(hIcon);
+                using var rawBmp = icon.ToBitmap();
+                return new Bitmap(rawBmp);
+            }
+            finally
+            {
+                if (hIcon != IntPtr.Zero) DestroyIcon(hIcon);
+            }
+        }
+        catch { return null; }
+    }
+
+    private static Bitmap ScaleBitmapHighQuality(Bitmap source, int size)
+    {
+        var dest = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(dest))
+        {
+            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+            g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            g.Clear(Color.Transparent);
+            g.DrawImage(source, new Rectangle(0, 0, size, size), new Rectangle(0, 0, source.Width, source.Height), GraphicsUnit.Pixel);
+        }
+        return dest;
     }
 
     private static string? TryGetVersion(string path)
@@ -329,13 +367,16 @@ public static class CrispSuiteService
         catch { return null; }
     }
 
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct SHFILEINFO { public IntPtr hIcon; public int iIcon; public uint dwAttributes; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szDisplayName; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName; }
     private const uint SHGFI_SYSICONINDEX = 0x000004000;
     private const int SHIL_JUMBO = 0x4; // 256
     private const int SHIL_EXTRALARGE = 0x2; // 48
+    private const int SHIL_LARGE = 0x0; // 32
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
     [DllImport("shell32.dll", EntryPoint = "#727")] private static extern int SHGetImageList(int iImageList, ref Guid riid, out IntPtr ppvObj);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern uint ExtractIconEx(string lpszFile, int nIconIndex, IntPtr[]? phiconLarge, IntPtr[]? phiconSmall, uint nIcons);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr hIcon);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ImageListGetIcon(IntPtr self, int i, int flags, out int picon);
 }
