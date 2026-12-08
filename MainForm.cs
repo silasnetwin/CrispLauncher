@@ -874,27 +874,49 @@ public sealed class MainForm : Form
     private int DrawMarketplace(Graphics g, int y)
     {
         var t = ThemeService.Current;
-        using (var f = new Font("Segoe UI Semibold", 21f)) g.DrawString("Marketplace", f, new SolidBrush(t.Text), Pad, y);
-
-        // Status (discreet)
+        int titleBottom;
+        using (var titleFont = new Font("Segoe UI Semibold", 21f))
         using (var sf = new Font("Segoe UI", 8.5f))
         {
+            g.DrawString("Marketplace", titleFont, new SolidBrush(t.Text), Pad, y);
+            var titleSize = TextRenderer.MeasureText("Marketplace", titleFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
             var status = _marketSyncing ? "GitHub Sync…" : (_marketStatus ?? "Lokaler Katalog");
-            var sx = Pad + 150;
-            g.DrawString(status, sf, new SolidBrush(t.Muted), sx, y + 10);
+            var statusSize = TextRenderer.MeasureText(status, sf, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
+            int statusX = Pad + titleSize.Width + 16;
+            int statusY = y + 10;
+            int rightLimit = ClientSize.Width - Pad - 520;
+            if (statusX + statusSize.Width > rightLimit)
+            {
+                statusX = Pad;
+                statusY = y + titleSize.Height + 2;
+                titleBottom = statusY + statusSize.Height;
+            }
+            else
+            {
+                titleBottom = y + titleSize.Height;
+            }
+            g.DrawString(status, sf, new SolidBrush(t.Muted), statusX, statusY);
         }
 
-        var createRect = new Rectangle(ClientSize.Width - Pad - 230, y + 2, 230, 32);
+        int btnY = Math.Max(y + 2, titleBottom + 10);
+        int rightEdge = ClientSize.Width - Pad;
+        var createRect = new Rectangle(rightEdge - 230, btnY, 230, 32);
+        var importRect = new Rectangle(createRect.Left - 10 - 150, btnY, 150, 32);
+        var refreshRect = new Rectangle(importRect.Left - 10 - 110, btnY, 110, 32);
+        int minLeft = Pad;
+        if (refreshRect.Left < minLeft)
+        {
+            int shift = minLeft - refreshRect.Left;
+            refreshRect.X += shift; importRect.X += shift; createRect.X += shift;
+        }
         DrawPrimaryButton(g, createRect, "Plugin mit Coding-Agent erstellen");
         Hit(createRect, () => { ResetAgentForm(); _view = "submit"; _scrollY = 0; Invalidate(); });
-        var importRect = new Rectangle(createRect.Left - 10 - 150, y + 2, 150, 32);
         DrawSecondaryButton(g, importRect, ".crispplugin importieren");
         Hit(importRect, ImportPlugin);
-        var refreshRect = new Rectangle(importRect.Left - 10 - 110, y + 2, 110, 32);
         DrawSecondaryButton(g, refreshRect, _marketSyncing ? "Sync…" : "Aktualisieren");
         Hit(refreshRect, () => { if (!_marketSyncing) LoadMarketplace(true); });
 
-        y += 44;
+        y = btnY + 44;
 
         string[] cats = ["All", "CrispRun", "CrispShot", "CrispDock", "CrispLauncher"];
         int fx = Pad;
