@@ -31,4 +31,11 @@
     <Content Include="app.ico" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Remove="mcp\**" />
+    <None Remove="mcp\**" />
+    <Content Remove="mcp\**" />
+    <EmbeddedResource Remove="mcp\**" />
+  </ItemGroup>
+
 </Project>
