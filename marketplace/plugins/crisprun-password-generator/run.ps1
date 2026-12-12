@@ -1,4 +1,4 @@
-﻿# CrispRun Plugin: Passwort- & Secret-Generator
+# CrispRun Plugin: Passwort- & Secret-Generator
 # Arg: optional length (default 20, range 8..128)
 param()
 $ErrorActionPreference = 'Stop'

@@ -1,4 +1,4 @@
-﻿# CrispRun Plugin: Process Manager
+# CrispRun Plugin: Process Manager
 # Arg: optional filter (process name)
 param()
 $ErrorActionPreference = 'SilentlyContinue'

@@ -1,4 +1,4 @@
-﻿# CrispDock Plugin: Smart Image Compressor & PDF Studio
+# CrispDock Plugin: Smart Image Compressor & PDF Studio
 # Args: dropped image paths
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing

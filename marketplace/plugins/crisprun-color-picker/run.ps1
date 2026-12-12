@@ -1,4 +1,4 @@
-﻿# CrispRun Plugin: Color Picker & HEX/RGB
+# CrispRun Plugin: Color Picker & HEX/RGB
 # Arg: optional color value (HEX or rgb(...)) or empty to pick pixel under cursor
 param()
 $ErrorActionPreference = 'Stop'

@@ -22,7 +22,7 @@ public static class InstallService
             var exe = Environment.ProcessPath ?? ExePath;
             if (!File.Exists(exe)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(StartMenuShortcutPath)!);
-            CreateShortcut(StartMenuShortcutPath, exe, InstallDir, "CrispLauncher - Game & App Launcher");
+            CreateShortcut(StartMenuShortcutPath, exe, InstallDir, "CrispLauncher - CrispSuite Hub & Plugin Marketplace");
         }
         catch { }
     }

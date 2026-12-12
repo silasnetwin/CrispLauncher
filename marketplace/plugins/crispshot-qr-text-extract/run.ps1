@@ -1,4 +1,4 @@
-﻿# CrispShot Plugin: QR-Code & Text-Extractor (Windows OCR)
+# CrispShot Plugin: QR-Code & Text-Extractor (Windows OCR)
 # Arg: image path
 param()
 $ErrorActionPreference = 'Stop'

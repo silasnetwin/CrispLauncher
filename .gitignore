@@ -7,3 +7,5 @@ obj/
 *.sln.docstates
 TestResults/
 *.log
+
+publish/

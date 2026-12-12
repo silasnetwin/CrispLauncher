@@ -115,12 +115,21 @@ public static class PluginRuntimeService
         return "Script gestartet.";
     }
 
-    private static string ResolvePluginPath(string pluginDir, string value)
+    internal static string ResolvePluginPath(string pluginDir, string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return "";
-        value = value.Trim();
-        if (Path.IsPathRooted(value)) return value;
-        return Path.GetFullPath(Path.Combine(pluginDir, value));
+        value = value.Trim().Replace('/', Path.DirectorySeparatorChar);
+
+        if (Path.IsPathRooted(value))
+            throw new InvalidOperationException("Absolute Pfade sind in Plugins nicht erlaubt.");
+
+        var baseDir = Path.GetFullPath(pluginDir);
+        var full = Path.GetFullPath(Path.Combine(baseDir, value));
+        var baseWithSep = baseDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(baseWithSep, StringComparison.OrdinalIgnoreCase) && !string.Equals(full, baseDir, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Plugin-Pfad verlässt das Plugin-Verzeichnis (Path Traversal blockiert).");
+
+        return full;
     }
 
     private static string GetString(JsonElement root, string name)

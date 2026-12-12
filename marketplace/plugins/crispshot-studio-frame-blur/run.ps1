@@ -1,4 +1,4 @@
-﻿# CrispShot Plugin: Studio Frame & Privacy Blur
+# CrispShot Plugin: Studio Frame & Privacy Blur
 # Arg: image path
 param()
 $ErrorActionPreference = 'Stop'

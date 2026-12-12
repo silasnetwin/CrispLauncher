@@ -115,13 +115,11 @@ internal sealed class LauncherContext : ApplicationContext
         {
             try { form.AllowRealClose(); form.Close(); form.Dispose(); } catch { }
         }
-        // Trim memory after 150ms (zero-ui-idle)
-        System.Threading.Tasks.Task.Delay(150).ContinueWith(_ =>
+        // Trim memory after parking the window (idle/tray mode).
+        System.Threading.Tasks.Task.Delay(300).ContinueWith(_ =>
         {
             try
             {
-                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
-                GC.WaitForPendingFinalizers();
                 GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
                 MemoryTrim.Trim();
             }

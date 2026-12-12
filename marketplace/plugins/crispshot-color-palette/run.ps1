@@ -1,4 +1,4 @@
-﻿# CrispShot Plugin: Screenshot-Farbpalette extrahieren
+# CrispShot Plugin: Screenshot-Farbpalette extrahieren
 # Arg: image path
 param()
 $ErrorActionPreference = 'Stop'

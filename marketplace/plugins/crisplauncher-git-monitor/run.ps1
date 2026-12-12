@@ -1,4 +1,4 @@
-﻿# CrispLauncher Plugin: CrispSuite Git-Repo & Release-Monitor
+# CrispLauncher Plugin: CrispSuite Git-Repo & Release-Monitor
 # Scans C:\Users\silas\Documents\dev for git repos and shows status
 param()
 $ErrorActionPreference = 'SilentlyContinue'

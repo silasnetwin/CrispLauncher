@@ -15,6 +15,7 @@ public static class PluginService
     private static readonly string ActivePath = Path.Combine(SuiteDir, "active-plugins.json");
     private static readonly string ThemePath = Path.Combine(SuiteDir, "theme.json");
     private static readonly string MarketplaceCachePath = Path.Combine(SuiteDir, "marketplace-cache.json");
+    private static readonly string ConsentPath = Path.Combine(SuiteDir, "plugin-consent.json");
     private const string RawBase = "https://raw.githubusercontent.com/silasnetwin/CrispLauncher/main/";
     private const string MarketplaceIndexUrl = RawBase + "marketplace/index.json";
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -157,6 +158,109 @@ public static class PluginService
             return ThemeService.PaletteFromPayload(json);
         }
         catch { return null; }
+    }
+
+    public static bool IsPluginExecutionAllowed(string pluginId)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(pluginId)) return false;
+            var allowed = LoadConsent();
+            return allowed.Contains(pluginId, StringComparer.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    public static void AllowPluginExecution(string pluginId)
+    {
+        if (string.IsNullOrWhiteSpace(pluginId)) return;
+        var allowed = LoadConsent();
+        if (!allowed.Contains(pluginId, StringComparer.OrdinalIgnoreCase)) allowed.Add(pluginId);
+        SaveConsent(allowed);
+    }
+
+    public static void RevokePluginExecution(string pluginId)
+    {
+        var allowed = LoadConsent();
+        allowed.RemoveAll(x => x.Equals(pluginId, StringComparison.OrdinalIgnoreCase));
+        SaveConsent(allowed);
+    }
+
+    private static List<string> LoadConsent()
+    {
+        try
+        {
+            if (!File.Exists(ConsentPath)) return new List<string>();
+            return JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ConsentPath), JsonOpts) ?? new List<string>();
+        }
+        catch { return new List<string>(); }
+    }
+
+    private static void SaveConsent(List<string> ids)
+    {
+        Directory.CreateDirectory(SuiteDir);
+        File.WriteAllText(ConsentPath, JsonSerializer.Serialize(ids.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(), JsonOpts));
+    }
+
+    public static bool PluginRequiresExecutionConsent(CrispPlugin plugin)
+    {
+        var payload = (plugin.ScriptOrPayload ?? "").Trim();
+        if (payload.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) return true;
+
+        if (payload.StartsWith("{") && payload.EndsWith("}"))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(payload);
+                var root = doc.RootElement;
+                string action = "";
+                foreach (var prop in root.EnumerateObject())
+                    if (prop.Name.Equals("action", StringComparison.OrdinalIgnoreCase) && prop.Value.ValueKind == JsonValueKind.String)
+                        action = (prop.Value.GetString() ?? "").Trim().ToLowerInvariant();
+
+                return action switch
+                {
+                    "powershell" or "ps1" or "script" or "run" or "process" or "openpath" => true,
+                    // openurl/copytext are lower risk; treat as no extra script/process consent
+                    _ => false
+                };
+            }
+            catch { return true; }
+        }
+
+        // Plain URL or declarative non-script payload: no script/process execution.
+        return false;
+    }
+
+    public static string DescribePluginAction(CrispPlugin plugin)
+    {
+        var payload = (plugin.ScriptOrPayload ?? "").Trim();
+        if (payload.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+            return $"PowerShell-Skript ausführen: {payload}";
+
+        if (payload.StartsWith("{") && payload.EndsWith("}"))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(payload);
+                var root = doc.RootElement;
+                string action = ""; string detail = "";
+                foreach (var prop in root.EnumerateObject())
+                {
+                    if (prop.Name.Equals("action", StringComparison.OrdinalIgnoreCase) && prop.Value.ValueKind == JsonValueKind.String)
+                        action = prop.Value.GetString() ?? "";
+                    if ((prop.Name.Equals("scriptFile", StringComparison.OrdinalIgnoreCase) || prop.Name.Equals("file", StringComparison.OrdinalIgnoreCase) || prop.Name.Equals("path", StringComparison.OrdinalIgnoreCase)) && prop.Value.ValueKind == JsonValueKind.String)
+                        detail = prop.Value.GetString() ?? detail;
+                }
+                if (!string.IsNullOrWhiteSpace(action)) return $"Aktion: {action}" + (string.IsNullOrWhiteSpace(detail) ? "" : $" ({detail})");
+            }
+            catch { }
+            return "JSON-Payload ausführen/verarbeiten";
+        }
+
+        if (payload.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || payload.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return $"URL öffnen: {payload}";
+        return "Plugin-Aktion ausführen";
     }
 
     public static void SaveActivePlugins()
@@ -304,8 +408,34 @@ public static class PluginService
 
     public static CrispPlugin ImportPlugin(string crispPluginPath)
     {
+        if (string.IsNullOrWhiteSpace(crispPluginPath) || !File.Exists(crispPluginPath))
+            throw new InvalidOperationException("Plugin-Datei nicht gefunden.");
+
+        var fileInfo = new FileInfo(crispPluginPath);
+        if (fileInfo.Length > 10 * 1024 * 1024)
+            throw new InvalidOperationException("Plugin-Paket ist zu groß (max. 10 MB).");
+
         using var zip = ZipFile.OpenRead(crispPluginPath);
+        if (zip.Entries.Count > MaxPluginZipEntries)
+            throw new InvalidOperationException($"Plugin-Paket enthält zu viele Dateien (max. {MaxPluginZipEntries}).");
+
+        long totalUncompressed = 0;
+        foreach (var e in zip.Entries)
+        {
+            var fullName = (e.FullName ?? "").Replace('\\', '/');
+            if (string.IsNullOrWhiteSpace(fullName)) continue;
+            if (fullName.StartsWith("/") || fullName.Contains("..") || Path.IsPathRooted(fullName))
+                throw new InvalidOperationException($"Ungültiger ZIP-Eintrag: {e.FullName}");
+            if (e.Length > MaxPluginFileBytes)
+                throw new InvalidOperationException($"ZIP-Eintrag zu groß: {e.FullName}");
+            totalUncompressed += e.Length;
+            if (totalUncompressed > 10 * 1024 * 1024)
+                throw new InvalidOperationException("Plugin-Paket entpackt zu groß (max. 10 MB).");
+        }
+
         var entry = zip.GetEntry("plugin.json") ?? throw new InvalidOperationException("plugin.json fehlt im Paket.");
+        if (entry.Length > 256 * 1024) throw new InvalidOperationException("plugin.json ist zu groß.");
+
         using var s = entry.Open();
         using var doc = JsonDocument.Parse(s);
         var plugin = PluginFromJsonElement(doc.RootElement) ?? throw new InvalidOperationException("Ungültiges plugin.json.");
@@ -377,7 +507,23 @@ public static class PluginService
         SaveRegistry(list);
     }
 
+    private const long MaxPluginFileBytes = 2 * 1024 * 1024; // 2 MB per file
+    private const int MaxPluginZipEntries = 50;
+
     private static string Sanitize(string name) { foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_'); return name; }
+
+    private static string? ResolvePathInsidePluginDir(string pluginDir, string relativePath)
+    {
+        try
+        {
+            var baseDir = Path.GetFullPath(pluginDir);
+            var full = Path.GetFullPath(Path.Combine(baseDir, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+            var baseWithSep = baseDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (full.StartsWith(baseWithSep, StringComparison.OrdinalIgnoreCase)) return full;
+            return null;
+        }
+        catch { return null; }
+    }
     private static string FirstNonEmpty(params string[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? "";
     private static string Slugify(string value)
     {
@@ -544,18 +690,27 @@ public static class PluginService
         // If we have remote files, download the full package
         if (plugin.RemoteFiles.Count > 0 && !string.IsNullOrWhiteSpace(plugin.Id))
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("CrispLauncher/" + UpdateManager.CurrentVersion);
 
             Directory.CreateDirectory(PluginsDir);
             var dir = Path.Combine(PluginsDir, plugin.Id);
             Directory.CreateDirectory(dir);
 
-            foreach (var file in plugin.RemoteFiles.Distinct(StringComparer.OrdinalIgnoreCase))
+            var files = plugin.RemoteFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (files.Count > 50) throw new InvalidOperationException("Plugin enthält zu viele Dateien (Limit: 50).");
+
+            foreach (var file in files)
             {
                 var rel = (file ?? string.Empty).Replace('\\', '/').Trim();
                 if (string.IsNullOrWhiteSpace(rel)) continue;
-                if (rel.StartsWith("/") || rel.Contains("..") || Path.IsPathRooted(rel)) continue; // path traversal guard
+                if (rel.StartsWith("/") || rel.Contains("..") || Path.IsPathRooted(rel))
+                    throw new InvalidOperationException($"Ungültiger Plugin-Dateipfad: {rel}");
+
+                var dest = ResolvePathInsidePluginDir(dir, rel);
+                if (dest is null)
+                    throw new InvalidOperationException($"Ungültiger Plugin-Dateipfad: {rel}");
+
                 var url = RawBase + $"marketplace/plugins/{plugin.Id}/{rel.TrimStart('/')}";
                 using var resp = await http.GetAsync(url);
                 if (!resp.IsSuccessStatusCode)
@@ -566,15 +721,16 @@ public static class PluginService
                         using var resp2 = await http.GetAsync(RawBase.TrimEnd('/') + "/" + plugin.ManifestPath.TrimStart('/'));
                         if (!resp2.IsSuccessStatusCode) throw new InvalidOperationException($"Download fehlgeschlagen: {rel}");
                         var bytes2 = await resp2.Content.ReadAsByteArrayAsync();
-                        var dest2 = Path.Combine(dir, rel);
-                        Directory.CreateDirectory(Path.GetDirectoryName(dest2)!);
-                        await File.WriteAllBytesAsync(dest2, bytes2);
+                        if (bytes2.LongLength > MaxPluginFileBytes) throw new InvalidOperationException($"Plugin-Datei zu groß: {rel}");
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                        await File.WriteAllBytesAsync(dest, bytes2);
                         continue;
                     }
                     throw new InvalidOperationException($"Download fehlgeschlagen: {rel}");
                 }
+
                 var bytes = await resp.Content.ReadAsByteArrayAsync();
-                var dest = Path.Combine(dir, rel);
+                if (bytes.LongLength > MaxPluginFileBytes) throw new InvalidOperationException($"Plugin-Datei zu groß: {rel}");
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 await File.WriteAllBytesAsync(dest, bytes);
             }

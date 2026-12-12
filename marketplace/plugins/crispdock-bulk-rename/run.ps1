@@ -1,4 +1,4 @@
-﻿# CrispDock Plugin: Bulk-Umbenennen & Web-Sanitizer
+# CrispDock Plugin: Bulk-Umbenennen & Web-Sanitizer
 # Args: dropped file paths
 $ErrorActionPreference = 'Stop'
 

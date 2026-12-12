@@ -1,4 +1,4 @@
-﻿# CrispRun Plugin: Quick Snippets & Textbausteine
+# CrispRun Plugin: Quick Snippets & Textbausteine
 # Arg: optional snippet name/filter
 param()
 $ErrorActionPreference = 'Stop'

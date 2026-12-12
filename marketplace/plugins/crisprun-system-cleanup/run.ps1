@@ -1,4 +1,4 @@
-﻿# CrispRun Plugin: System Cleanup & DNS Flush
+# CrispRun Plugin: System Cleanup & DNS Flush
 # Arg: optional mode (dns | trash | temp | clean/all)
 param()
 $ErrorActionPreference = 'SilentlyContinue'

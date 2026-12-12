@@ -77,7 +77,7 @@ public sealed class MainForm : Form
         BackColor = ThemeService.Current.Bg;
         Icon = LoadAppIcon();
 
-        _refreshTimer = new System.Windows.Forms.Timer { Interval = 2500 };
+        _refreshTimer = new System.Windows.Forms.Timer { Interval = 10000 };
         _refreshTimer.Tick += (_, _) => RefreshApps(silent: true);
 
         KeyPreview = true;
@@ -143,7 +143,7 @@ public sealed class MainForm : Form
             // Zero-UI-idle: close and dispose the main form, keep tray alive
             BeginInvoke(new Action(() =>
             {
-                try { _parkAction(); } catch { Hide(); ShowInTaskbar = false; }
+                try { _refreshTimer.Stop(); _parkAction(); } catch { Hide(); ShowInTaskbar = false; }
             }));
             return;
         }
@@ -152,12 +152,21 @@ public sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _refreshTimer.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
     private void SaveSettings() { try { SettingsService.Save(_settings); } catch { } }
 
     [DllImport("psapi.dll")]
     private static extern bool EmptyWorkingSet(IntPtr hProcess);
 
-    private void TrimMemory()
+    private static void TrimMemory()
     {
         try
         {
@@ -171,33 +180,23 @@ public sealed class MainForm : Form
 
     private void RefreshApps(bool silent)
     {
+        if (IsDisposed || Disposing) return;
         try
         {
-            var old = _apps;
-            _apps = CrispSuiteService.GetApps();
-
-            // Preserve high-quality icon bitmaps across periodic refreshes (prevents blur/flicker/disposed icons).
-            foreach (var n in _apps)
-            {
-                var o = old.FirstOrDefault(x => x.Info.Name.Equals(n.Info.Name, StringComparison.OrdinalIgnoreCase));
-                if (o?.IconBitmap != null && string.Equals(o.InstalledPath, n.InstalledPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    // Reuse existing bitmap; dispose the newly loaded duplicate.
-                    var fresh = n.IconBitmap;
-                    n.IconBitmap = o.IconBitmap;
-                    if (fresh != null && !ReferenceEquals(fresh, o.IconBitmap)) { try { fresh.Dispose(); } catch { } }
-                }
-            }
+            var previous = _apps;
+            var next = CrispSuiteService.GetApps(previous);
 
             // Keep detail view bound to the current app instance.
             if (_detailApp is not null)
             {
-                var match = _apps.FirstOrDefault(x => x.Info.Name.Equals(_detailApp.Info.Name, StringComparison.OrdinalIgnoreCase));
+                var match = next.FirstOrDefault(x => x.Info.Name.Equals(_detailApp.Info.Name, StringComparison.OrdinalIgnoreCase));
                 if (match is not null) _detailApp = match;
             }
 
+            _apps = next;
+
             // Dispose only bitmaps that are no longer referenced anywhere.
-            foreach (var a in old)
+            foreach (var a in previous)
             {
                 try
                 {
@@ -209,7 +208,7 @@ public sealed class MainForm : Form
             }
 
             Invalidate();
-            TrimMemory();
+
             if (!silent) return;
             _ = Task.Run(async () =>
             {
@@ -226,23 +225,28 @@ public sealed class MainForm : Form
 
     private async Task RefreshAppsWithUpdatesAsync()
     {
-        var old = _apps;
-        _apps = CrispSuiteService.GetApps();
-        foreach (var n in _apps)
-        {
-            var o = old.FirstOrDefault(x => x.Info.Name.Equals(n.Info.Name, StringComparison.OrdinalIgnoreCase));
-            if (o?.IconBitmap != null && string.Equals(o.InstalledPath, n.InstalledPath, StringComparison.OrdinalIgnoreCase))
-            {
-                var fresh = n.IconBitmap;
-                n.IconBitmap = o.IconBitmap;
-                if (fresh != null && !ReferenceEquals(fresh, o.IconBitmap)) { try { fresh.Dispose(); } catch { } }
-            }
-        }
+        var previous = _apps;
+        var next = CrispSuiteService.GetApps(previous);
+
         if (_detailApp is not null)
         {
-            var match = _apps.FirstOrDefault(x => x.Info.Name.Equals(_detailApp.Info.Name, StringComparison.OrdinalIgnoreCase));
+            var match = next.FirstOrDefault(x => x.Info.Name.Equals(_detailApp.Info.Name, StringComparison.OrdinalIgnoreCase));
             if (match is not null) _detailApp = match;
         }
+
+        _apps = next;
+
+        foreach (var a in previous)
+        {
+            try
+            {
+                if (a.IconBitmap is null) continue;
+                bool stillUsed = _apps.Any(n => ReferenceEquals(n.IconBitmap, a.IconBitmap)) || ReferenceEquals(_detailApp?.IconBitmap, a.IconBitmap);
+                if (!stillUsed) a.IconBitmap.Dispose();
+            }
+            catch { }
+        }
+
         Invalidate();
         await CrispSuiteService.RefreshUpdateInfoAsync(_apps);
         Invalidate();
@@ -1349,6 +1353,22 @@ public sealed class MainForm : Form
     {
         try
         {
+            if (PluginService.PluginRequiresExecutionConsent(plugin) && !PluginService.IsPluginExecutionAllowed(plugin.Id))
+            {
+                var action = PluginService.DescribePluginAction(plugin);
+                var confirm = MessageBox.Show(this,
+                    $"Das Plugin '{plugin.Name}' möchte eine potenziell kritische Aktion ausführen:\n\n{action}\n\nQuelle/Ziel: {plugin.TargetApp} / {plugin.Id}\n\nNur zulassen, wenn du dem Plugin vertraust. Entscheidung wird für dieses Plugin gespeichert.",
+                    "Plugin-Ausführung bestätigen",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (confirm != DialogResult.Yes)
+                {
+                    ShowToast("Plugin-Ausführung abgebrochen.");
+                    return;
+                }
+                PluginService.AllowPluginExecution(plugin.Id);
+            }
+
             var msg = PluginRuntimeService.Execute(plugin);
             _submitStatus = msg;
             _submitOk = true;

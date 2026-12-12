@@ -20,14 +20,26 @@ public static class CrispSuiteService
         new() { Name="CrispLauncher", GitHubRepo="silasnetwin/CrispLauncher", Hotkey="", AccentColor="#38BDF8", Description="CrispSuite Kommandozentrale: Apps, Updates, Marketplace und Plugins.", Tags=["Hub","Marketplace"] },
     ];
 
-    public static List<CrispAppEntry> GetApps()
+    public static List<CrispAppEntry> GetApps(IReadOnlyList<CrispAppEntry>? previous = null)
     {
-        var list = new List<CrispAppEntry>();
+        var list = new List<CrispAppEntry>(Catalog.Count);
         foreach (var info in Catalog)
         {
             var path = FindInstalledPath(info.Name);
             var (running, ram) = GetProcessStats(info.Name);
-            var bmp = LoadHighResIcon(path, 256);
+
+            // Reuse previously loaded icon when the resolved path is unchanged.
+            Bitmap? bmp = null;
+            var prev = previous?.FirstOrDefault(x => x.Info.Name.Equals(info.Name, StringComparison.OrdinalIgnoreCase));
+            if (prev?.IconBitmap is not null && string.Equals(prev.InstalledPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                bmp = prev.IconBitmap;
+            }
+            else
+            {
+                bmp = LoadHighResIcon(path, 256);
+            }
+
             list.Add(new CrispAppEntry
             {
                 Info = info,
@@ -110,37 +122,73 @@ public static class CrispSuiteService
     public static async Task<string?> InstallOrUpdateAsync(CrispAppInfo info, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         var url = await GetLatestReleaseAssetUrlAsync(info.GitHubRepo, ct);
-        if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException("Kein Release-Asset gefunden.");
+        if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException("Kein Release-Asset (.exe) im neuesten GitHub-Release gefunden.");
+
+        UpdateManager.EnsureTrustedDownloadUrl(url);
 
         var targetDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), info.Name);
         Directory.CreateDirectory(targetDir);
         var targetExe = Path.Combine(targetDir, info.ExeName);
         var newExe = targetExe + ".new";
 
-        using var http = new HttpClient();
-        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", UpdateManager.CurrentVersion));
-        using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-        resp.EnsureSuccessStatusCode();
-        var total = resp.Content.Headers.ContentLength ?? -1L;
-        await using var input = await resp.Content.ReadAsStreamAsync(ct);
-        await using (var output = new FileStream(newExe, FileMode.Create, FileAccess.Write, FileShare.None))
+        try
         {
-            var buffer = new byte[81920];
-            long readTotal = 0; int read;
-            while ((read = await input.ReadAsync(buffer, ct)) > 0)
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+            http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", UpdateManager.CurrentVersion));
+            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Download fehlgeschlagen (HTTP {(int)resp.StatusCode}).");
+            var total = resp.Content.Headers.ContentLength ?? -1L;
+            await using var input = await resp.Content.ReadAsStreamAsync(ct);
+            await using (var output = new FileStream(newExe, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                await output.WriteAsync(buffer.AsMemory(0, read), ct);
-                readTotal += read;
-                if (total > 0) progress?.Report((double)readTotal / total);
+                var buffer = new byte[81920];
+                long readTotal = 0; int read;
+                while ((read = await input.ReadAsync(buffer, ct)) > 0)
+                {
+                    await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                    readTotal += read;
+                    if (total > 0) progress?.Report((double)readTotal / total);
+                }
             }
+
+            await UpdateManager.VerifyDownloadedFileAsync(newExe, url, info.GitHubRepo, info.ExeName, ct);
+        }
+        catch
+        {
+            try { if (File.Exists(newExe)) File.Delete(newExe); } catch { }
+            throw;
         }
 
         if (!info.Name.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase))
         {
             try { foreach (var p in Process.GetProcessesByName(info.Name)) { try { p.Kill(); p.WaitForExit(2000); } catch { } p.Dispose(); } } catch { }
         }
-        if (File.Exists(targetExe)) File.Delete(targetExe);
-        File.Move(newExe, targetExe);
+
+        var backupExe = targetExe + ".bak";
+        try
+        {
+            if (File.Exists(backupExe)) File.Delete(backupExe);
+            if (File.Exists(targetExe))
+            {
+                try { File.Move(targetExe, backupExe); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new InvalidOperationException($"'{info.Name}' konnte nicht aktualisiert werden, weil die Datei gesperrt ist. Bitte die App schließen und erneut versuchen.", ex);
+                }
+            }
+
+            File.Move(newExe, targetExe);
+
+            try { if (File.Exists(backupExe)) File.Delete(backupExe); } catch { }
+        }
+        catch
+        {
+            try { if (!File.Exists(targetExe) && File.Exists(backupExe)) File.Move(backupExe, targetExe); } catch { }
+            try { if (File.Exists(newExe)) File.Delete(newExe); } catch { }
+            throw;
+        }
+
         var shortcutPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs", info.Name + ".lnk");
         InstallService.CreateShortcut(shortcutPath, targetExe, targetDir, $"{info.Name} - CrispSuite");
         return targetExe;
@@ -148,11 +196,11 @@ public static class CrispSuiteService
 
     public static async Task<string?> GetLatestReleaseAssetUrlAsync(string repo, CancellationToken ct = default)
     {
-        using var http = new HttpClient();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", UpdateManager.CurrentVersion));
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var resp = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);
-        if (!resp.IsSuccessStatusCode) return null;
+        await UpdateManager.EnsureGitHubApiSuccessAsync(resp, ct);
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
         using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
         if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
@@ -161,7 +209,11 @@ public static class CrispSuiteService
             {
                 var name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
                 if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                    return a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+                {
+                    var url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+                    if (!string.IsNullOrWhiteSpace(url)) UpdateManager.EnsureTrustedDownloadUrl(url);
+                    return url;
+                }
             }
         }
         return null;
@@ -171,7 +223,7 @@ public static class CrispSuiteService
     {
         try
         {
-            using var http = new HttpClient();
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
             http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", UpdateManager.CurrentVersion));
             http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
             using var resp = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);
@@ -188,11 +240,11 @@ public static class CrispSuiteService
 
     public static async Task<string?> GetLatestVersionAsync(string repo, CancellationToken ct = default)
     {
-        using var http = new HttpClient();
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", UpdateManager.CurrentVersion));
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var resp = await http.GetAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);
-        if (!resp.IsSuccessStatusCode) return null;
+        await UpdateManager.EnsureGitHubApiSuccessAsync(resp, ct);
         await using var stream = await resp.Content.ReadAsStreamAsync(ct);
         using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
         var tag = doc.RootElement.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";

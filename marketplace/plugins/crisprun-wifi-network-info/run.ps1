@@ -1,4 +1,4 @@
-﻿# CrispRun Plugin: WLAN-Passwort & Netzwerk-Info
+# CrispRun Plugin: WLAN-Passwort & Netzwerk-Info
 # Arg: optional (ignored / filter)
 param()
 $ErrorActionPreference = 'SilentlyContinue'

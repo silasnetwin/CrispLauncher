@@ -18,7 +18,7 @@
 
 <p align="center">
   CrispLauncher is the command center for the CrispSuite ecosystem.<br>
-  Manage Crisp apps, install updates, discover plugins, and build your own — all in one native WPF app.
+  Manage Crisp apps, install updates, discover plugins, and build your own - all in one native .NET 10 WinForms app.
 </p>
 
 ---
@@ -105,7 +105,7 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 ## Tech Stack
 
 - **C# / .NET 10**
-- **WPF** desktop UI
+- **WinForms** desktop UI (native Windows 11 styling)
 - Native Windows integration for app discovery/launch workflows
 
 ## License

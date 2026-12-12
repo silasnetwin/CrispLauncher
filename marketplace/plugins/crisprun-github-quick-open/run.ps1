@@ -1,4 +1,4 @@
-﻿# CrispRun Plugin: GitHub Repo Quick Open
+# CrispRun Plugin: GitHub Repo Quick Open
 # Arg: query string
 param()
 $q = ''

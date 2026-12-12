@@ -1,4 +1,4 @@
-﻿# CrispDock Plugin: Auto WebP/PNG Converter
+# CrispDock Plugin: Auto WebP/PNG Converter
 # Args: dropped image paths
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing

@@ -1,4 +1,4 @@
-﻿# CrispDock Plugin: PDF Merger & Komprimierer
+# CrispDock Plugin: PDF Merger & Komprimierer
 # Args: dropped file paths (PDFs/images/text files)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
