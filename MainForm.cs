@@ -28,8 +28,12 @@ public sealed class MainForm : Form
     // marketplace state
     private string _marketFilter = "All";
     private string _marketSearch = "";
+    private string _marketStateFilter = "all"; // all|installed|available|updates
+    private string _marketCategoryFilter = "All";
     private string _marketStatus = "Lokaler Katalog";
     private bool _marketSyncing;
+    private readonly Dictionary<string, Bitmap?> _previewCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _previewLoading = new(StringComparer.OrdinalIgnoreCase);
     private Rectangle _searchRect;
     private bool _searchFocused;
     private string _searchText = "";
@@ -115,6 +119,7 @@ public sealed class MainForm : Form
         RefreshApps(silent: true);
         LoadMarketplace();
         _refreshTimer.Start();
+        CheckWhatsNew();
         if (ShouldAutoCheckUpdates()) _ = CheckForUpdatesAsync(silent: true);
     }
 
@@ -128,6 +133,35 @@ public sealed class MainForm : Form
         var last = _settings.LastUpdateCheckUtc;
         if (last is null) return true;
         return (DateTime.UtcNow - last.Value) >= TimeSpan.FromHours(24);
+    }
+
+    private void CheckWhatsNew()
+    {
+        try
+        {
+            var cur = UpdateManager.CurrentVersion;
+            var last = _settings.LastSeenVersion;
+            if (string.IsNullOrWhiteSpace(last))
+            {
+                _settings.LastSeenVersion = cur;
+                SaveSettings();
+                return;
+            }
+            if (string.Equals(last.Trim(), cur.Trim(), StringComparison.OrdinalIgnoreCase)) return;
+
+            _settings.LastSeenVersion = cur;
+            SaveSettings();
+            Logger.Info($"Updated to v{cur} (from v{last})");
+
+            var r = MessageBox.Show(this,
+                $"CrispLauncher wurde auf v{cur} aktualisiert.\n\nRelease Notes anzeigen?",
+                "What's New", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (r == DialogResult.Yes)
+            {
+                try { Process.Start(new ProcessStartInfo { FileName = $"https://github.com/silasnetwin/CrispLauncher/releases/tag/v{cur}", UseShellExecute = true }); } catch { }
+            }
+        }
+        catch (Exception ex) { Logger.Error("WhatsNew check failed", ex); }
     }
     public void AllowRealClose() { _allowRealClose = true; }
 
@@ -226,13 +260,25 @@ public sealed class MainForm : Form
             {
                 try
                 {
-                    await CrispSuiteService.RefreshUpdateInfoAsync(_apps);
-                    try { BeginInvoke(() => { Invalidate(); }); } catch { }
+                    if (!ShouldCheckSuiteAppUpdates()) return;
+                await CrispSuiteService.RefreshUpdateInfoAsync(_apps);
+                _settings.LastSuiteAppsUpdateCheckUtc = DateTime.UtcNow;
+                SaveSettings();
+                try { BeginInvoke(() => { Invalidate(); }); } catch { }
                 }
                 catch { }
             });
         }
         catch { }
+    }
+
+
+    private bool ShouldCheckSuiteAppUpdates()
+    {
+        if (!_settings.AutoCheckUpdates) return false;
+        var last = _settings.LastSuiteAppsUpdateCheckUtc;
+        if (last is null) return true;
+        return (DateTime.UtcNow - last.Value) >= TimeSpan.FromHours(6);
     }
 
     private async Task RefreshAppsWithUpdatesAsync()
@@ -262,6 +308,40 @@ public sealed class MainForm : Form
         Invalidate();
         await CrispSuiteService.RefreshUpdateInfoAsync(_apps);
         Invalidate();
+    }
+
+    private void RequestPreview(CrispPlugin plugin)
+    {
+        var url = (plugin.PreviewUrl ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(url)) return;
+        if (_previewCache.ContainsKey(plugin.Id)) return;
+        if (!_previewLoading.Add(plugin.Id)) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) { _previewCache[plugin.Id] = null; return; }
+                var host = uri.Host;
+                bool trusted = host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+                    || host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                    || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+                if (!trusted) { _previewCache[plugin.Id] = null; return; }
+
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("CrispLauncher/" + UpdateManager.CurrentVersion);
+                using var resp = await http.GetAsync(uri);
+                if (!resp.IsSuccessStatusCode) { _previewCache[plugin.Id] = null; return; }
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                if (bytes.Length > 1_500_000) { _previewCache[plugin.Id] = null; return; }
+                using var ms = new MemoryStream(bytes);
+                using var img = Image.FromStream(ms);
+                var bmp = new Bitmap(img);
+                _previewCache[plugin.Id] = bmp;
+                try { BeginInvoke(() => Invalidate()); } catch { }
+            }
+            catch { try { _previewCache[plugin.Id] = null; } catch { } }
+            finally { _previewLoading.Remove(plugin.Id); }
+        });
     }
 
     private void LoadMarketplace(bool forceRefresh = false)
@@ -687,8 +767,10 @@ public sealed class MainForm : Form
         }
 
         int statusY = r.Y + 40;
-        var statusColor = !app.IsInstalled ? t.Muted : (app.IsRunning ? t.Success : t.Text2);
-        var statusLabel = !app.IsInstalled ? "Nicht installiert" : (app.IsRunning ? $"Aktiv \u00B7 {Math.Max(1, app.WorkingSetBytes / 1024 / 1024)} MB" : "Installiert");
+        var statusColor = !app.IsInstalled ? t.Muted : (app.IsRunning ? t.Success : (app.UpdateAvailable ? t.Accent : t.Text2));
+        var statusLabel = !app.IsInstalled ? "Nicht installiert"
+            : (app.IsRunning ? $"Aktiv · {Math.Max(1, app.WorkingSetBytes / 1024 / 1024)} MB" + (app.UpdateAvailable ? " · Update verfügbar" : "")
+            : (app.UpdateAvailable ? $"Update verfügbar{(string.IsNullOrWhiteSpace(app.LatestVersion) ? "" : $" (v{app.LatestVersion})")}" : "Installiert"));
         using (var dotBrush = new SolidBrush(statusColor)) g.FillEllipse(dotBrush, tx, statusY + 5, 7, 7);
         using (var sfFont = new Font("Segoe UI", 8.8f))
         using (var sfBrush = new SolidBrush(t.Muted))
@@ -958,11 +1040,53 @@ public sealed class MainForm : Form
         var sTxt = string.IsNullOrEmpty(_searchText) ? "Suche Plugins..." : _searchText;
         using (var sb = new SolidBrush(string.IsNullOrEmpty(_searchText) ? t.Muted : t.Text)) g.DrawString(sTxt + (_searchFocused ? "|" : ""), new Font("Segoe UI", 8.8f), sb, _searchRect.X + 10, _searchRect.Y + 5);
 
-        y += 42;
+        y += 36;
+        // State + category filters
+        var stateFilters = new (string key, string label)[] { ("all", "Alle"), ("installed", "Installiert"), ("available", "Verfügbar"), ("updates", "Updates") };
+        int sx = Pad;
+        foreach (var sfilt in stateFilters)
+        {
+            bool active = _marketStateFilter == sfilt.key;
+            using var ff = new Font("Segoe UI", 8.2f, active ? FontStyle.Bold : FontStyle.Regular);
+            var w = (int)g.MeasureString(sfilt.label, ff).Width + 18;
+            var r = new Rectangle(sx, y, w, 24);
+            using (var bb = new SolidBrush(active ? t.AccentSoft : (_hover?.rect == r ? t.SurfaceHover : t.Surface))) FillRound(g, bb, r, 7);
+            using (var pp = new Pen(active ? t.Accent : t.Border)) DrawRound(g, pp, r, 7);
+            var sfa = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            using (var tb = new SolidBrush(active ? t.Accent : t.Text2)) g.DrawString(sfilt.label, ff, tb, r, sfa);
+            var keyCopy = sfilt.key;
+            Hit(r, () => { _marketStateFilter = keyCopy; _scrollY = 0; Invalidate(); });
+            sx += w + 6;
+        }
+
+        // Category cycle button
+        var categories = _plugins.Select(p => string.IsNullOrWhiteSpace(p.Category) ? "Plugin" : p.Category.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+        categories.Insert(0, "All");
+        if (!categories.Any(c => c.Equals(_marketCategoryFilter, StringComparison.OrdinalIgnoreCase))) _marketCategoryFilter = "All";
+        var catLabel = _marketCategoryFilter == "All" ? "Kategorie: Alle" : $"Kategorie: {_marketCategoryFilter}";
+        using (var cff = new Font("Segoe UI", 8.2f)) {
+            var cw = Math.Max(120, (int)g.MeasureString(catLabel, cff).Width + 20);
+            var cr = new Rectangle(ClientSize.Width - Pad - cw, y, cw, 24);
+            using (var bb = new SolidBrush(_hover?.rect == cr ? t.SurfaceHover : t.Surface)) FillRound(g, bb, cr, 7);
+            using (var pp = new Pen(t.Border)) DrawRound(g, pp, cr, 7);
+            using (var tb = new SolidBrush(t.Text2)) g.DrawString(catLabel, cff, tb, new Rectangle(cr.X + 10, cr.Y + 4, cr.Width - 20, cr.Height - 6));
+            Hit(cr, () => {
+                var idx = categories.FindIndex(c => c.Equals(_marketCategoryFilter, StringComparison.OrdinalIgnoreCase));
+                _marketCategoryFilter = categories[(idx + 1) % categories.Count];
+                _scrollY = 0; Invalidate();
+            });
+        }
+
+        y += 36;
 
         IEnumerable<CrispPlugin> q = _plugins;
         if (_marketFilter != "All") q = q.Where(p => p.TargetApp.Equals(_marketFilter, StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(_marketSearch)) q = q.Where(p => (p.Name + " " + p.Description + " " + p.TargetApp + " " + p.Category + " " + p.Author).Contains(_marketSearch, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(_marketSearch)) q = q.Where(p => (p.Name + " " + p.Description + " " + p.TargetApp + " " + p.Category + " " + p.Author + " " + p.Id).Contains(_marketSearch, StringComparison.OrdinalIgnoreCase));
+        if (_marketCategoryFilter != "All") q = q.Where(p => string.Equals(string.IsNullOrWhiteSpace(p.Category) ? "Plugin" : p.Category.Trim(), _marketCategoryFilter, StringComparison.OrdinalIgnoreCase));
+        if (_marketStateFilter == "installed") q = q.Where(p => p.IsInstalled);
+        else if (_marketStateFilter == "available") q = q.Where(p => !p.IsInstalled);
+        else if (_marketStateFilter == "updates") q = q.Where(p => p.IsInstalled && !string.IsNullOrWhiteSpace(p.InstalledVersion) && !string.IsNullOrWhiteSpace(p.Version) && !string.Equals(p.InstalledVersion, p.Version, StringComparison.OrdinalIgnoreCase));
         var list = q.OrderByDescending(p => p.IsInstalled).ThenBy(p => p.TargetApp).ThenBy(p => p.Name).ToList();
 
         int gap = 16;
@@ -978,7 +1102,10 @@ public sealed class MainForm : Form
         y += Math.Max(40, rows * (cardH + gap)) + 16;
         if (list.Count == 0)
         {
-            using var f = new Font("Segoe UI", 10f); g.DrawString("Keine Plugins gefunden.", f, new SolidBrush(t.Muted), Pad, y - 10);
+            using var f = new Font("Segoe UI", 10f);
+            using var f2 = new Font("Segoe UI", 8.8f);
+            g.DrawString("Keine Plugins gefunden.", f, new SolidBrush(t.Muted), Pad, y - 18);
+            g.DrawString("Tipp: Filter/Suche zurücksetzen oder auf \"Alle\" wechseln.", f2, new SolidBrush(t.Muted), Pad, y + 4);
         }
         return y;
     }
@@ -995,9 +1122,22 @@ public sealed class MainForm : Form
         using (var mf = new Font("Segoe UI", 8.5f))
             g.DrawString($"{plugin.TargetApp}  \u00B7  v{plugin.Version}  \u00B7  {plugin.Author}", mf, new SolidBrush(t.Muted), r.X + 18, r.Y + 44);
 
+        // Optional preview image (trusted URL, async)
+        if (!string.IsNullOrWhiteSpace(plugin.PreviewUrl)) RequestPreview(plugin);
+        Bitmap? preview = null;
+        if (_previewCache.TryGetValue(plugin.Id, out var cachedBmp) && cachedBmp is not null) preview = cachedBmp;
+        int textRight = r.Right - 36;
+        if (preview is not null)
+        {
+            var imgRect = new Rectangle(r.Right - 18 - 96, r.Y + 18, 96, 60);
+            try { g.DrawImage(preview, imgRect); } catch { }
+            using (var bp = new Pen(t.Border)) g.DrawRectangle(bp, imgRect);
+            textRight = imgRect.Left - 10;
+        }
+
         using (var df = new Font("Segoe UI", 9f))
         {
-            var descRect = new RectangleF(r.X + 18, r.Y + 66, Math.Max(40, r.Width - 36), 36);
+            var descRect = new RectangleF(r.X + 18, r.Y + 66, Math.Max(40, textRight - (r.X + 18)), 36);
             var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
             g.DrawString(plugin.Description, df, new SolidBrush(t.Text2), descRect, sf);
         }
@@ -1191,7 +1331,7 @@ public sealed class MainForm : Form
         using (var f = new Font("Segoe UI Semibold", 21f)) g.DrawString("Einstellungen", f, new SolidBrush(t.Text), Pad, y);
         y += 40;
 
-        var box = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, 390);
+        var box = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, 430);
         DrawCardShell(g, box, false);
         int yy = y + 20;
         using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Allgemein", f, new SolidBrush(t.Text), Pad + 20, yy); yy += 32;
@@ -1208,6 +1348,9 @@ public sealed class MainForm : Form
         var exportBtn = new Rectangle(Pad + 20, yy, 150, 32); DrawSecondaryButton(g, exportBtn, "Backup exportieren"); Hit(exportBtn, ExportBackup);
         var importBtn = new Rectangle(exportBtn.Right + 10, yy, 150, 32); DrawSecondaryButton(g, importBtn, "Backup importieren"); Hit(importBtn, ImportBackup);
         var dataBtn = new Rectangle(importBtn.Right + 10, yy, 150, 32); DrawSecondaryButton(g, dataBtn, "Datenordner öffnen"); Hit(dataBtn, OpenDataFolder);
+        yy += 42;
+        var logsBtn = new Rectangle(Pad + 20, yy, 150, 32); DrawSecondaryButton(g, logsBtn, "Logs öffnen"); Hit(logsBtn, OpenLogsFolder);
+        var diagBtn = new Rectangle(logsBtn.Right + 10, yy, 170, 32); DrawSecondaryButton(g, diagBtn, "Diagnose exportieren"); Hit(diagBtn, ExportDiagnostics);
 
         int pathsY = box.Bottom + 14;
         var pathsBox = new Rectangle(Pad, pathsY, ClientSize.Width - Pad * 2, 170);
@@ -1591,6 +1734,33 @@ public sealed class MainForm : Form
         Process.Start(new ProcessStartInfo { FileName = AppPaths.LauncherDataDir, UseShellExecute = true });
     }
 
+    private void OpenLogsFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(Logger.LogDir);
+            Process.Start(new ProcessStartInfo { FileName = Logger.LogDir, UseShellExecute = true });
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Logs", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    private void ExportDiagnostics()
+    {
+        try
+        {
+            using var dlg = new SaveFileDialog
+            {
+                Title = "Diagnose-Report exportieren",
+                Filter = "Text (*.txt)|*.txt",
+                FileName = $"CrispLauncher-Diagnose-{DateTime.Now:yyyyMMdd-HHmm}.txt"
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            File.WriteAllText(dlg.FileName, Logger.ExportDiagnosticReport(), System.Text.Encoding.UTF8);
+            ShowToast("Diagnose exportiert.");
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Diagnose", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
     private void ExportBackup()
     {
         try
@@ -1649,6 +1819,8 @@ public sealed class MainForm : Form
         _settings.Theme = loaded.Theme;
         _settings.AutoCheckUpdates = loaded.AutoCheckUpdates;
         _settings.LastUpdateCheckUtc = loaded.LastUpdateCheckUtc;
+        _settings.LastSeenVersion = loaded.LastSeenVersion;
+        _settings.LastSuiteAppsUpdateCheckUtc = loaded.LastSuiteAppsUpdateCheckUtc;
         _settings.AutoStart = loaded.AutoStart;
         _settings.Favorites = loaded.Favorites ?? new();
         _settings.LastLaunched = loaded.LastLaunched ?? new();

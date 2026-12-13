@@ -9,5 +9,6 @@
   "entryType": "theme",
   "triggerPrefix": "",
   "scriptOrPayload": "{\"name\":\"Arctic Frost\",\"bg\":\"#EEF5FB\",\"bg2\":\"#F7FBFF\",\"surface\":\"#FFFFFF\",\"border\":\"#D5E6F5\",\"accent\":\"#0A84D6\",\"text\":\"#152033\",\"muted\":\"#6C819A\"}",
-  "enabled": true
+  "enabled": true,
+  "previewUrl": "https://raw.githubusercontent.com/silasnetwin/CrispLauncher/main/assets/icon/logo.png"
 }

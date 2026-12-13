@@ -84,9 +84,12 @@ The built-in **Submit plugin** view lets you:
 
 ## Installation
 
-Download `CrispLauncher.exe` from the [latest release](https://github.com/silasnetwin/CrispLauncher/releases/latest).
+Download from the [latest release](https://github.com/silasnetwin/CrispLauncher/releases/latest):
 
-> Requires Windows 11 and [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) for the framework-dependent release.
+- **`CrispLauncher.exe`** (empfohlen) – Framework-dependent, kleiner Download. Benötigt [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64).
+- **`CrispLauncher-vX.Y.Z-win-x64-self-contained.exe`** – Self-contained, läuft ohne installierte .NET Runtime.
+
+> Benötigt Windows 11. Der eingebaute Auto-Updater verwendet weiterhin das `CrispLauncher.exe`-Asset.
 
 ## Build from Source
 

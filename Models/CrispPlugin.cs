@@ -12,6 +12,7 @@ public sealed class CrispPlugin
     public string EntryType { get; set; } = "command"; // command|workflow|preset|theme
     public string TriggerPrefix { get; set; } = "";
     public string ScriptOrPayload { get; set; } = "";
+    public string PreviewUrl { get; set; } = "";
     public bool IsInstalled { get; set; }
     public bool IsEnabled { get; set; }
 

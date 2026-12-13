@@ -10,6 +10,8 @@ public sealed class AppSettings
     public string Theme { get; set; } = "Dark"; // Dark | Light | System
     public bool AutoCheckUpdates { get; set; } = true;
     public DateTime? LastUpdateCheckUtc { get; set; } = null;
+    public string? LastSeenVersion { get; set; } = null;
+    public DateTime? LastSuiteAppsUpdateCheckUtc { get; set; } = null;
     public bool AutoStart { get; set; } = false;
     public List<string> Favorites { get; set; } = new();
     public Dictionary<string, string> LastLaunched { get; set; } = new();

@@ -373,6 +373,7 @@ public static class PluginService
                 EntryType = FirstNonEmpty(Get("entryType"), "command"),
                 TriggerPrefix = Get("triggerPrefix"),
                 ScriptOrPayload = Get("scriptOrPayload"),
+                PreviewUrl = FirstNonEmpty(Get("previewUrl"), Get("preview"), Get("screenshot")),
                 IsInstalled = true,
                 IsEnabled = GetBool("enabled", true)
             };
@@ -610,6 +611,7 @@ public static class PluginService
                 local.TriggerPrefix = string.IsNullOrWhiteSpace(rp.TriggerPrefix) ? local.TriggerPrefix : rp.TriggerPrefix;
                 local.ScriptOrPayload = FirstNonEmpty(rp.ScriptOrPayload, local.ScriptOrPayload);
                 local.ManifestPath = FirstNonEmpty(rp.ManifestPath, local.ManifestPath);
+                local.PreviewUrl = FirstNonEmpty(rp.PreviewUrl, local.PreviewUrl);
                 if (rp.RemoteFiles.Count > 0) local.RemoteFiles = rp.RemoteFiles;
                 local.InstalledVersion = installedVersion;
                 local.IsInstalled = isInstalled;
