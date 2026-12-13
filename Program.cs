@@ -55,6 +55,7 @@ internal sealed class LauncherContext : ApplicationContext
     private readonly Models.AppSettings _settings;
     private readonly EventWaitHandle _showEvent;
     private readonly Services.NativeTrayIcon _tray;
+    private readonly Control _invoker;
     private MainForm? _form;
     private bool _exiting;
     private System.Threading.Thread? _showEventThread;
@@ -63,6 +64,8 @@ internal sealed class LauncherContext : ApplicationContext
     {
         _settings = settings;
         _showEvent = showEvent;
+        _invoker = new Control();
+        _ = _invoker.Handle; // ensure UI-thread handle for marshaling
         _tray = new Services.NativeTrayIcon("CrispLauncher");
         _tray.OpenRequested += (_, _) => ShowOrCreate();
         _tray.SettingsRequested += (_, _) => { ShowOrCreate("settings"); };
@@ -77,6 +80,12 @@ internal sealed class LauncherContext : ApplicationContext
     public void ShowOrCreate(string? view = null)
     {
         if (_exiting) return;
+        if (_invoker.IsHandleCreated && _invoker.InvokeRequired)
+        {
+            try { _invoker.BeginInvoke(() => ShowOrCreate(view)); } catch { }
+            return;
+        }
+
         void Do()
         {
             if (_form is null || _form.IsDisposed)
@@ -96,13 +105,7 @@ internal sealed class LauncherContext : ApplicationContext
             }
             if (!string.IsNullOrWhiteSpace(view)) _form.OpenSettingsView();
         }
-        if (_tray is null) { Do(); return; }
-        // We're on UI thread when called from tray events via BeginInvoke in old design; tray uses native window thread.
-        // Use a dummy control context if needed.
-        if (SynchronizationContext.Current is null)
-        {
-            // marshal via a temporary form if needed
-        }
+
         Do();
     }
 
@@ -163,6 +166,7 @@ internal sealed class LauncherContext : ApplicationContext
         {
             try { form.AllowRealClose(); form.Close(); form.Dispose(); } catch { }
         }
+        try { _invoker.Dispose(); } catch { }
         try { Application.ExitThread(); } catch { }
     }
 }
