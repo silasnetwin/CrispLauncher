@@ -42,7 +42,7 @@ public static class InstallService
             key.SetValue("QuietUninstallString", $"\"{exe}\" --uninstall --quiet");
             key.SetValue("NoModify", 1, RegistryValueKind.DWord);
             key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-            key.SetValue("URLInfoAbout", "https://github.com/silasnetwin/CrispLauncher");
+            key.SetValue("URLInfoAbout", "https://github.com/syphon161/CrispLauncher");
         }
         catch { }
     }

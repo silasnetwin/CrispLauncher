@@ -16,7 +16,7 @@ public static class PluginService
     private static readonly string ThemePath = Path.Combine(SuiteDir, "theme.json");
     private static readonly string MarketplaceCachePath = Path.Combine(SuiteDir, "marketplace-cache.json");
     private static readonly string ConsentPath = Path.Combine(SuiteDir, "plugin-consent.json");
-    private const string RawBase = "https://raw.githubusercontent.com/silasnetwin/CrispLauncher/main/";
+    private const string RawBase = "https://raw.githubusercontent.com/syphon161/CrispLauncher/main/";
     private const string MarketplaceIndexUrl = RawBase + "marketplace/index.json";
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -774,7 +774,7 @@ public static class PluginService
     private static async Task<List<CrispPlugin>> FetchCommunityPluginsAsync()
     {
         var result = new List<CrispPlugin>();
-        var repos = new[] { "silasnetwin/CrispRun", "silasnetwin/CrispShot", "silasnetwin/CrispDock", "silasnetwin/CrispLauncher" };
+        var repos = new[] { "silasnetwin/CrispRun", "silasnetwin/CrispShot", "silasnetwin/CrispDock", "syphon161/CrispLauncher" };
         using var http = new HttpClient();
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("CrispLauncher", UpdateManager.CurrentVersion));
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));

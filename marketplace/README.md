@@ -21,8 +21,8 @@ docs/
 
 CrispLauncher lädt den Marketplace-Katalog live von GitHub:
 
-- Index: `https://raw.githubusercontent.com/silasnetwin/CrispLauncher/main/marketplace/index.json`
-- Manifest/Dateien: `https://raw.githubusercontent.com/silasnetwin/CrispLauncher/main/<manifestPath|plugin-files>`
+- Index: `https://raw.githubusercontent.com/syphon161/CrispLauncher/main/marketplace/index.json`
+- Manifest/Dateien: `https://raw.githubusercontent.com/syphon161/CrispLauncher/main/<manifestPath|plugin-files>`
 
 Der Remote-Katalog wird mit dem eingebauten Katalog gemerged. Bei neuerer `version` zeigt CrispLauncher einen **Update**-Button an. Offline nutzt CrispLauncher den letzten Cache (`%AppData%\CrispSuite\marketplace-cache.json`) bzw. den eingebauten Katalog.
 

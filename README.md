@@ -9,11 +9,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/silasnetwin/CrispLauncher/releases/latest"><img src="https://img.shields.io/github/v/release/silasnetwin/CrispLauncher?style=flat-square&color=4CC9F0&label=release" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/silasnetwin/CrispLauncher?style=flat-square&color=4CC9F0" alt="License"></a>
+  <a href="https://github.com/syphon161/CrispLauncher/releases/latest"><img src="https://img.shields.io/github/v/release/syphon161/CrispLauncher?style=flat-square&color=4CC9F0&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/syphon161/CrispLauncher?style=flat-square&color=4CC9F0" alt="License"></a>
+  <a href="https://github.com/syphon161/CrispLauncher/actions/workflows/ci.yml"><img src="https://github.com/syphon161/CrispLauncher/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2011-4CC9F0?style=flat-square" alt="Platform">
   <img src="https://img.shields.io/badge/.NET-10.0-4CC9F0?style=flat-square" alt=".NET 10">
   <img src="https://img.shields.io/badge/CrispSuite-Hub%20%2B%20Marketplace-4CC9F0?style=flat-square" alt="CrispSuite">
+</p>
+
+<p align="center">
+  <sub>Fork of <a href="https://github.com/silasnetwin/CrispLauncher">silasnetwin/CrispLauncher</a>.</sub>
 </p>
 
 <p align="center">
@@ -83,13 +88,15 @@ The built-in **Submit plugin** view lets you:
 
 ## Installation
 
-Download `CrispLauncher.exe` from the [latest release](https://github.com/silasnetwin/CrispLauncher/releases/latest).
+Download `CrispLauncher.exe` from the [latest release](https://github.com/syphon161/CrispLauncher/releases/latest).
 
 > Requires Windows 11 and [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) for the framework-dependent release.
 
 ## Build from Source
 
 ```powershell
+git clone https://github.com/syphon161/CrispLauncher.git
+cd CrispLauncher
 dotnet build -c Release
 dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o .\publish
 ```

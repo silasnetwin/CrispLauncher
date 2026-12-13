@@ -1531,7 +1531,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private static string RepoForTarget(string target) => target switch { "CrispShot" => "silasnetwin/CrispShot", "CrispDock" => "silasnetwin/CrispDock", "CrispRun" => "silasnetwin/CrispRun", _ => "silasnetwin/CrispLauncher" };
+    private static string RepoForTarget(string target) => target switch { "CrispShot" => "silasnetwin/CrispShot", "CrispDock" => "silasnetwin/CrispDock", "CrispRun" => "silasnetwin/CrispRun", _ => "syphon161/CrispLauncher" };
     private static string RepoPathForTarget(string target) => $"C:\\Users\\silas\\Documents\\dev\\{target}";
 
     private void ResetAgentForm()

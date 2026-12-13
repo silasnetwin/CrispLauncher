@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore (Launcher)
+        run: dotnet restore .\CrispLauncher.csproj
+
+      - name: Build (Launcher)
+        run: dotnet build .\CrispLauncher.csproj -c Release --no-restore
+
+      - name: Restore (MCP Server)
+        run: dotnet restore .\mcp\CrispSuite.McpServer\CrispSuite.McpServer.csproj
+
+      - name: Build (MCP Server)
+        run: dotnet build .\mcp\CrispSuite.McpServer\CrispSuite.McpServer.csproj -c Release --no-restore

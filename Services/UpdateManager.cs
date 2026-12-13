@@ -19,7 +19,8 @@ public sealed record UpdateCheckResult(
 
 public static class UpdateManager
 {
-    private const string LatestReleaseApi = "https://api.github.com/repos/silasnetwin/CrispLauncher/releases/latest";
+    public const string LauncherRepo = "syphon161/CrispLauncher";
+    private const string LatestReleaseApi = "https://api.github.com/repos/" + LauncherRepo + "/releases/latest";
 
     private static readonly HashSet<string> TrustedDownloadHosts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -211,7 +212,7 @@ public static class UpdateManager
 
         var tag = root.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? string.Empty : string.Empty;
         var notes = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() ?? string.Empty : string.Empty;
-        var htmlUrl = root.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() ?? "https://github.com/silasnetwin/CrispLauncher/releases/latest" : "https://github.com/silasnetwin/CrispLauncher/releases/latest";
+        var htmlUrl = root.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() ?? $"https://github.com/{LauncherRepo}/releases/latest" : $"https://github.com/{LauncherRepo}/releases/latest";
 
         string downloadUrl = string.Empty;
         if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
@@ -290,7 +291,7 @@ public static class UpdateManager
                 }
             }
 
-            await VerifyDownloadedFileAsync(newPath, downloadUrl, "silasnetwin/CrispLauncher", "CrispLauncher.exe", ct);
+            await VerifyDownloadedFileAsync(newPath, downloadUrl, LauncherRepo, "CrispLauncher.exe", ct);
             return newPath;
         }
         catch
