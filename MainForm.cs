@@ -80,6 +80,10 @@ public sealed class MainForm : Form
         _refreshTimer = new System.Windows.Forms.Timer { Interval = 10000 };
         _refreshTimer.Tick += (_, _) => RefreshApps(silent: true);
 
+        AllowDrop = true;
+        DragEnter += MainForm_DragEnter;
+        DragDrop += MainForm_DragDrop;
+
         KeyPreview = true;
         KeyDown += MainForm_KeyDown;
         MouseDown += MainForm_MouseDown;
@@ -111,12 +115,20 @@ public sealed class MainForm : Form
         RefreshApps(silent: true);
         LoadMarketplace();
         _refreshTimer.Start();
-        if (_settings.AutoCheckUpdates) _ = CheckForUpdatesAsync(silent: true);
+        if (ShouldAutoCheckUpdates()) _ = CheckForUpdatesAsync(silent: true);
     }
 
     public void ShowMainWindow() { if (IsDisposed) return; Show(); ShowInTaskbar = true; WindowState = FormWindowState.Normal; Activate(); }
     public void OpenSettingsView() { _view = "settings"; _scrollY = 0; Invalidate(); }
     public void TriggerUpdateCheckFromTray() { _ = CheckForUpdatesAsync(false); }
+
+    private bool ShouldAutoCheckUpdates()
+    {
+        if (!_settings.AutoCheckUpdates) return false;
+        var last = _settings.LastUpdateCheckUtc;
+        if (last is null) return true;
+        return (DateTime.UtcNow - last.Value) >= TimeSpan.FromHours(24);
+    }
     public void AllowRealClose() { _allowRealClose = true; }
 
     private void MainForm_Resize(object? sender, EventArgs e)
@@ -1179,41 +1191,46 @@ public sealed class MainForm : Form
         using (var f = new Font("Segoe UI Semibold", 21f)) g.DrawString("Einstellungen", f, new SolidBrush(t.Text), Pad, y);
         y += 40;
 
-        var box = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, 330);
+        var box = new Rectangle(Pad, y, ClientSize.Width - Pad * 2, 390);
         DrawCardShell(g, box, false);
         int yy = y + 20;
         using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Allgemein", f, new SolidBrush(t.Text), Pad + 20, yy); yy += 32;
         yy = ToggleRow(g, "Minimieren in den Tray beim Schließen", _settings.MinimizeToTrayOnClose, Pad + 20, yy, v => { _settings.MinimizeToTrayOnClose = v; SaveSettings(); });
         yy = ToggleRow(g, "Nach dem Starten einer App minimieren", _settings.MinimizeToTrayAfterLaunch, Pad + 20, yy, v => { _settings.MinimizeToTrayAfterLaunch = v; SaveSettings(); });
         yy = ToggleRow(g, "Minimiert starten", _settings.StartMinimized, Pad + 20, yy, v => { _settings.StartMinimized = v; SaveSettings(); });
-        yy = ToggleRow(g, "Beim Start nach Updates suchen", _settings.AutoCheckUpdates, Pad + 20, yy, v => { _settings.AutoCheckUpdates = v; SaveSettings(); });
+        yy = ToggleRow(g, "Beim Start nach Updates suchen (1x/24h)", _settings.AutoCheckUpdates, Pad + 20, yy, v => { _settings.AutoCheckUpdates = v; SaveSettings(); });
         yy = ToggleRow(g, "Mit Windows starten", _settings.AutoStart, Pad + 20, yy, v => { _settings.AutoStart = v; InstallService.SetAutoStart(v); SaveSettings(); });
         yy += 10;
         var upd = new Rectangle(Pad + 20, yy, 170, 32); DrawSecondaryButton(g, upd, "Nach Updates suchen"); Hit(upd, () => _ = CheckForUpdatesAsync(false));
         var plug = new Rectangle(upd.Right + 10, yy, 150, 32); DrawSecondaryButton(g, plug, "Plugin-Ordner öffnen"); Hit(plug, OpenPluginFolder);
         var uni = new Rectangle(plug.Right + 10, yy, 180, 32); DrawDangerButton(g, uni, "CrispLauncher deinstallieren"); Hit(uni, ConfirmUninstallLauncher);
+        yy += 42;
+        var exportBtn = new Rectangle(Pad + 20, yy, 150, 32); DrawSecondaryButton(g, exportBtn, "Backup exportieren"); Hit(exportBtn, ExportBackup);
+        var importBtn = new Rectangle(exportBtn.Right + 10, yy, 150, 32); DrawSecondaryButton(g, importBtn, "Backup importieren"); Hit(importBtn, ImportBackup);
+        var dataBtn = new Rectangle(importBtn.Right + 10, yy, 150, 32); DrawSecondaryButton(g, dataBtn, "Datenordner öffnen"); Hit(dataBtn, OpenDataFolder);
 
         int pathsY = box.Bottom + 14;
-        var pathsBox = new Rectangle(Pad, pathsY, ClientSize.Width - Pad * 2, 150);
+        var pathsBox = new Rectangle(Pad, pathsY, ClientSize.Width - Pad * 2, 170);
         DrawCardShell(g, pathsBox, false);
         int ly = pathsY + 18;
         using (var f = new Font("Segoe UI Semibold", 11.5f)) g.DrawString("Pfade & Live-Status", f, new SolidBrush(t.Text), Pad + 20, ly); ly += 30;
         var activeCount = PluginService.LoadRegistry().Count(p => p.IsEnabled);
+        var mode = AppPaths.IsPortable ? "Portable" : "Standard (%AppData%)";
         string[] statusLines = new[]
         {
-            $"Aktive Plugins: %AppData%\\CrispSuite\\active-plugins.json ({activeCount} aktiv)",
-            "Plugin-Ordner: %AppData%\\CrispSuite\\plugins\\",
-            "Launcher-Einstellungen: %AppData%\\CrispLauncher\\settings.json",
-            "Theme-Override: %AppData%\\CrispSuite\\theme.json"
+            $"Modus: {mode}",
+            $"Aktive Plugins: {AppPaths.ActivePluginsPath} ({activeCount} aktiv)",
+            $"Plugin-Ordner: {AppPaths.PluginsDir}",
+            $"Launcher-Einstellungen: {AppPaths.SettingsPath}",
+            $"Theme-Override: {AppPaths.ThemePath}"
         };
         using (var f = new Font("Segoe UI", 8.8f))
         {
             foreach (var line in statusLines) { g.DrawString(line, f, new SolidBrush(t.Text2), Pad + 20, ly); ly += 20; }
         }
-        using (var fv = new Font("Segoe UI", 8.8f)) g.DrawString($"CrispLauncher v{UpdateManager.CurrentVersion}  ·  Native WinForms  ·  Single-File", fv, new SolidBrush(t.Muted), Pad + 20, pathsBox.Bottom - 24);
+        using (var fv = new Font("Segoe UI", 8.8f)) g.DrawString($"CrispLauncher v{UpdateManager.CurrentVersion}  •  Native WinForms  •  Single-File", fv, new SolidBrush(t.Muted), Pad + 20, pathsBox.Bottom - 24);
         return pathsBox.Bottom + 20;
     }
-
     private int ToggleRow(Graphics g, string label, bool value, int x, int y, Action<bool> onToggle)
     {
         var t = ThemeService.Current;
@@ -1394,11 +1411,70 @@ public sealed class MainForm : Form
     {
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite", "plugins", plugin.Id);
+            var dir = Path.Combine(AppPaths.PluginsDir, plugin.Id);
             Directory.CreateDirectory(dir);
             var manifest = Path.Combine(dir, "plugin.json");
             if (!File.Exists(manifest)) File.WriteAllText(manifest, JsonSerializer.Serialize(plugin, new JsonSerializerOptions { WriteIndented = true }));
             Process.Start(new ProcessStartInfo { FileName = "notepad.exe", Arguments = "\"" + manifest + "\"", UseShellExecute = true });
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Plugin", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    private void MainForm_DragEnter(object? sender, DragEventArgs e)
+    {
+        if (TryGetPluginDropPath(e.Data, out _))
+            e.Effect = DragDropEffects.Copy;
+        else
+            e.Effect = DragDropEffects.None;
+    }
+
+    private void MainForm_DragDrop(object? sender, DragEventArgs e)
+    {
+        if (!TryGetPluginDropPath(e.Data, out var path) || string.IsNullOrWhiteSpace(path)) return;
+        ImportPluginFromPath(path);
+    }
+
+    private static bool TryGetPluginDropPath(IDataObject? data, out string? path)
+    {
+        path = null;
+        if (data is null || !data.GetDataPresent(DataFormats.FileDrop)) return false;
+        if (data.GetData(DataFormats.FileDrop) is not string[] files || files.Length != 1) return false;
+        var f = files[0];
+        if (string.IsNullOrWhiteSpace(f) || !File.Exists(f)) return false;
+        var ext = Path.GetExtension(f);
+        if (ext.Equals(".crispplugin", StringComparison.OrdinalIgnoreCase)) { path = f; return true; }
+        if (Path.GetFileName(f).Equals("plugin.json", StringComparison.OrdinalIgnoreCase)) { path = f; return true; }
+        return false;
+    }
+
+    private void ImportPluginFromPath(string path)
+    {
+        try
+        {
+            CrispPlugin p;
+            if (Path.GetExtension(path).Equals(".crispplugin", StringComparison.OrdinalIgnoreCase))
+            {
+                p = PluginService.ImportPlugin(path);
+            }
+            else
+            {
+                var json = File.ReadAllText(path);
+                p = JsonSerializer.Deserialize<CrispPlugin>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? throw new InvalidOperationException("plugin.json konnte nicht gelesen werden.");
+                PluginService.Normalize(p);
+                PluginService.Validate(p);
+                var confirm = MessageBox.Show(this, $"Plugin '{p.Name}' ({p.Id}) installieren?", "Plugin installieren", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (confirm != DialogResult.Yes) return;
+                PluginService.Install(p);
+            }
+
+            if (p.TargetApp.Equals("CrispLauncher", StringComparison.OrdinalIgnoreCase) && p.EntryType.Equals("theme", StringComparison.OrdinalIgnoreCase))
+            {
+                var pal = PluginService.GetActiveLauncherThemePalette();
+                if (pal is not null) ThemeService.Apply(AppTheme.Dark, pal);
+            }
+            LoadMarketplace(); Invalidate();
+            ShowToast($"'{p.Name}' importiert und aktiviert.");
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Plugin", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
@@ -1468,8 +1544,27 @@ public sealed class MainForm : Form
         try
         {
             var result = await UpdateManager.CheckForUpdatesAsync();
-            if (result is null) { if (!silent) MessageBox.Show(this, "Keine Update-Information verfügbar.", "CrispLauncher", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
-            if (!result.IsUpdateAvailable) { if (!silent) MessageBox.Show(this, $"CrispLauncher ist aktuell (v{result.CurrentVersion}).", "CrispLauncher", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            _settings.LastUpdateCheckUtc = DateTime.UtcNow;
+            SaveSettings();
+
+            if (result is null)
+            {
+                if (!silent) MessageBox.Show(this, "Keine Update-Information verfügbar.", "CrispLauncher", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (!result.IsUpdateAvailable)
+            {
+                if (!silent) MessageBox.Show(this, $"CrispLauncher ist aktuell (v{result.CurrentVersion}).", "CrispLauncher", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (silent)
+            {
+                ShowToast($"Update verfügbar: v{result.LatestVersion} (Klick: Einstellungen → Nach Updates suchen)");
+                Invalidate();
+                return;
+            }
+
             var r = MessageBox.Show(this, $"Update verfügbar: v{result.CurrentVersion} → v{result.LatestVersion}\n\nJetzt herunterladen und installieren?", "CrispLauncher Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if (r != DialogResult.Yes) return;
             var path = await UpdateManager.DownloadUpdateAsync(result.DownloadUrl);
@@ -1477,14 +1572,87 @@ public sealed class MainForm : Form
             UpdateManager.ApplyUpdateAndRestart(path);
             ExitApp();
         }
-        catch (Exception ex) { if (!silent) MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch (Exception ex)
+        {
+            if (!silent) MessageBox.Show(this, ex.Message, "CrispLauncher", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void OpenPluginFolder()
     {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite", "plugins");
+        var dir = AppPaths.PluginsDir;
         Directory.CreateDirectory(dir);
         Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+    }
+
+    private void OpenDataFolder()
+    {
+        AppPaths.EnsureDataDirs();
+        Process.Start(new ProcessStartInfo { FileName = AppPaths.LauncherDataDir, UseShellExecute = true });
+    }
+
+    private void ExportBackup()
+    {
+        try
+        {
+            using var dlg = new SaveFileDialog
+            {
+                Title = "CrispLauncher Backup exportieren",
+                Filter = "CrispLauncher Backup (*.zip)|*.zip",
+                FileName = $"CrispLauncher-Backup-{DateTime.Now:yyyyMMdd-HHmm}.zip"
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            BackupService.Export(dlg.FileName);
+            ShowToast("Backup exportiert.");
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Backup Export", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    private void ImportBackup()
+    {
+        try
+        {
+            using var dlg = new OpenFileDialog
+            {
+                Title = "CrispLauncher Backup importieren",
+                Filter = "CrispLauncher Backup (*.zip)|*.zip|Alle Dateien (*.*)|*.*"
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            var preview = BackupService.GetPreview(dlg.FileName);
+            var msg = $"Backup gefunden:\n\n- Einstellungen: {(preview.SettingsIncluded > 0 ? "ja" : "nein")}\n- Plugins: {preview.PluginCount}\n- Dateien: {preview.FileCount}\n\nImportieren?\n\nJa = Zusammenführen/überschreiben (empfohlen)\nNein = Abbrechen";
+            var r = MessageBox.Show(this, msg, "Backup importieren", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (r == DialogResult.Cancel || r == DialogResult.No) return;
+
+            var replace = MessageBox.Show(this, "Vor dem Import bestehende Launcher-/Plugin-Daten ersetzen?\n\nJa = Ersetzen (sauber)\nNein = Zusammenführen", "Import-Modus", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            BackupService.Import(dlg.FileName, replace == DialogResult.Yes);
+
+            // reload settings/plugins/theme
+            var loaded = SettingsService.Load();
+            CopySettingsInto(loaded);
+            var pal = PluginService.GetActiveLauncherThemePalette();
+            ThemeService.Apply(ThemeService.Parse(_settings.Theme), pal);
+            LoadMarketplace();
+            ShowToast("Backup importiert.");
+            Invalidate();
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Backup Import", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    private void CopySettingsInto(AppSettings loaded)
+    {
+        _settings.MinimizeToTrayOnClose = loaded.MinimizeToTrayOnClose;
+        _settings.MinimizeToTrayAfterLaunch = loaded.MinimizeToTrayAfterLaunch;
+        _settings.StartMinimized = loaded.StartMinimized;
+        _settings.SortMode = loaded.SortMode;
+        _settings.FilterMode = loaded.FilterMode;
+        _settings.Theme = loaded.Theme;
+        _settings.AutoCheckUpdates = loaded.AutoCheckUpdates;
+        _settings.LastUpdateCheckUtc = loaded.LastUpdateCheckUtc;
+        _settings.AutoStart = loaded.AutoStart;
+        _settings.Favorites = loaded.Favorites ?? new();
+        _settings.LastLaunched = loaded.LastLaunched ?? new();
+        _settings.ManualEntries = loaded.ManualEntries ?? new();
     }
 
     private void ConfirmUninstallLauncher()

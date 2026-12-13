@@ -189,10 +189,10 @@ public static class UpdateManager
             try
             {
                 var v = Assembly.GetExecutingAssembly().GetName().Version;
-                if (v is null) return "5.3.1";
+                if (v is null) return "5.4.0";
                 return $"{v.Major}.{v.Minor}.{v.Build}";
             }
-            catch { return "5.3.1"; }
+            catch { return "5.4.0"; }
         }
     }
 

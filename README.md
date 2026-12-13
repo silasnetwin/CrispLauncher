@@ -103,6 +103,15 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 %AppData%\CrispSuite\installed-plugins.json
 ```
 
+### Portable mode
+
+Create a `portable.flag` file next to `CrispLauncher.exe` (or place a `settings.json` next to the EXE). CrispLauncher will then store data in:
+
+```text
+.\data\settings.json
+.\data\CrispSuite\...
+```
+
 ## Tech Stack
 
 - **C# / .NET 10**

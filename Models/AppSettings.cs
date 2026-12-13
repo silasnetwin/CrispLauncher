@@ -9,6 +9,7 @@ public sealed class AppSettings
     public string FilterMode { get; set; } = "All";
     public string Theme { get; set; } = "Dark"; // Dark | Light | System
     public bool AutoCheckUpdates { get; set; } = true;
+    public DateTime? LastUpdateCheckUtc { get; set; } = null;
     public bool AutoStart { get; set; } = false;
     public List<string> Favorites { get; set; } = new();
     public Dictionary<string, string> LastLaunched { get; set; } = new();
@@ -22,4 +23,3 @@ public sealed class ManualEntry
     public string Arguments { get; set; } = string.Empty;
     public string Kind { get; set; } = "App";
 }
-

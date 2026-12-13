@@ -6,22 +6,21 @@ namespace CrispLauncher.Services;
 
 public static class SettingsService
 {
-    private static readonly string Dir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispLauncher");
-    private static readonly string FilePath = Path.Combine(Dir, "settings.json");
-
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true
     };
 
+    public static string SettingsPath => AppPaths.SettingsPath;
+
     public static AppSettings Load()
     {
         try
         {
-            if (File.Exists(FilePath))
+            var path = AppPaths.SettingsPath;
+            if (File.Exists(path))
             {
-                var json = File.ReadAllText(FilePath);
+                var json = File.ReadAllText(path);
                 return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
             }
         }
@@ -35,8 +34,8 @@ public static class SettingsService
 
     public static void Save(AppSettings settings)
     {
-        Directory.CreateDirectory(Dir);
+        AppPaths.EnsureDataDirs();
         var json = JsonSerializer.Serialize(settings, JsonOptions);
-        File.WriteAllText(FilePath, json);
+        File.WriteAllText(AppPaths.SettingsPath, json);
     }
 }

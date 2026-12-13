@@ -9,13 +9,13 @@ namespace CrispLauncher.Services;
 
 public static class PluginService
 {
-    private static readonly string SuiteDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite");
-    private static readonly string PluginsDir = Path.Combine(SuiteDir, "plugins");
-    private static readonly string RegistryPath = Path.Combine(SuiteDir, "installed-plugins.json");
-    private static readonly string ActivePath = Path.Combine(SuiteDir, "active-plugins.json");
-    private static readonly string ThemePath = Path.Combine(SuiteDir, "theme.json");
-    private static readonly string MarketplaceCachePath = Path.Combine(SuiteDir, "marketplace-cache.json");
-    private static readonly string ConsentPath = Path.Combine(SuiteDir, "plugin-consent.json");
+    private static string SuiteDir => AppPaths.SuiteDataDir;
+    private static string PluginsDir => AppPaths.PluginsDir;
+    private static string RegistryPath => AppPaths.PluginRegistryPath;
+    private static string ActivePath => AppPaths.ActivePluginsPath;
+    private static string ThemePath => AppPaths.ThemePath;
+    private static string MarketplaceCachePath => AppPaths.MarketplaceCachePath;
+    private static string ConsentPath => AppPaths.PluginConsentPath;
     private const string RawBase = "https://raw.githubusercontent.com/silasnetwin/CrispLauncher/main/";
     private const string MarketplaceIndexUrl = RawBase + "marketplace/index.json";
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

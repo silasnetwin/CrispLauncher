@@ -7,8 +7,7 @@ namespace CrispLauncher.Services;
 
 public static class PluginRuntimeService
 {
-    private static readonly string SuiteDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite");
-    private static readonly string PluginsDir = Path.Combine(SuiteDir, "plugins");
+    private static string PluginsDir => AppPaths.PluginsDir;
 
     public static string Execute(CrispPlugin plugin)
     {
